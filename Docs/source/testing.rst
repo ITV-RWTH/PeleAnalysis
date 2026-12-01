@@ -51,6 +51,10 @@ Available suites
      - Bilger mixture fraction, local equivalence ratio and fuel blend
      - 81 assertions; fresh and burnt NH3/H2 and NH3/H2/CH4 mixtures against
        analytic values; air and fuel limits; abort on inseparable blends
+   * - :doc:`blendRatio <testing/blendRatio>`
+     - Local blend ratio of fuel species, R_k = X_k / sum_j X_j
+     - 30 assertions; NH3/H2 and NH3/H2/CH4 ratios and X_fuel against analytic
+       values; masking in burnt gas and air; three abort paths
 
 .. toctree::
    :hidden:
@@ -60,6 +64,7 @@ Available suites
    testing/stream
    testing/repackPlt
    testing/computeMixtureFraction
+   testing/blendRatio
 
 Adding a new suite
 ##################

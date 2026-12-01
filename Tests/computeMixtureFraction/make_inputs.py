@@ -55,7 +55,8 @@ def species_list(yaml_path):
 def mixture(fuel_x, phi, burnt):
     """Mass fractions of fuel_x (mole fractions) mixed with air at phi.
 
-    Returns (Y dict, Z, Z per fuel component dict). The mixture is built per
+    Returns (Y dict, Z, Z per fuel component dict, summed mole fraction of
+    the fuel species present). The mixture is built per
     mole of fuel blend; burnt=True gives the complete-combustion products of
     the same mixture (only valid for phi <= 1)."""
     o2_st = sum(x * STOICH_O2[f] for f, x in fuel_x.items())
@@ -85,7 +86,8 @@ def mixture(fuel_x, phi, burnt):
     assert abs(tot - 1.0) < 1e-12, tot
     Z = sum(m_fuel.values()) / m_tot
     Zk = {f: m / m_tot for f, m in m_fuel.items()}
-    return Y, Z, Zk
+    Xfuel = sum(moles.get(f, 0.0) for f in fuel_x) / sum(moles.values())
+    return Y, Z, Zk, Xfuel
 
 
 def write_inp(path, pltname, species, Y):
@@ -123,12 +125,13 @@ def main():
     }
     exp = []
     for name, (fx, phi, burnt) in cases.items():
-        Y, Z, Zk = mixture(fx, phi, burnt)
+        Y, Z, Zk, Xfuel = mixture(fx, phi, burnt)
         write_inp(os.path.join(out, f"gen_{name}.inp"), f"plt_{name}",
                   species, Y)
         exp.append(f"{name}_phi={phi!r}")
         exp.append(f"{name}_Z={Z!r}")
         exp.append(f"{name}_Zox={1.0 - Z!r}")
+        exp.append(f"{name}_Xfuel={Xfuel!r}")
         for f, x in fx.items():
             exp.append(f"{name}_Z_{f}={Zk[f]!r}")
             exp.append(f"{name}_X_{f}={x!r}")

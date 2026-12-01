@@ -58,6 +58,11 @@ Available suites
      - 81 assertions: fresh and burnt NH3/H2/air and NH3/H2/CH4/air mixtures
        against analytic values, fuel-stream independence of phi and the blend,
        air and fuel limits, abort on an inseparable blend
+   * - ``blendRatio/``
+     - Local blend ratio of fuel species (grimech30)
+     - 30 assertions: R_H2 = X_H2/(X_H2+X_NH3) and a three-fuel blend against
+       analytic values, X_fuel, masking in burnt gas and air, abort paths;
+       reuses the computeMixtureFraction plotfile generator
 
 Adding a new suite
 ##################
