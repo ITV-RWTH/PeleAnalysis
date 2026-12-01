@@ -1,0 +1,12 @@
+# Example input file for ModelSpecificAnalysis/blendRatio
+# Writes R_<fuel> = X_<fuel> / sum_j X_j over fuelNames, and X_fuel.
+# Here R_H2 = X_H2 / (X_H2 + X_NH3).
+
+infile          = plt000000         # Plt-file name
+fuelNames       = H2 NH3            # Two or more fuel species
+minFuelMoleFrac = 1e-6              # DEF: 1e-6; R_<fuel> = fillValue below this X_fuel
+fillValue       = -1                # DEF: -1
+outsuffix       = _blendRatio       # DEF: _blendRatio
+finestLevel     = 2                 # DEF: plotfile finest level
+Aux_Variables   = temp              # DEF: ""; variables copied unchanged to output
+n_files         = 64                # DEF: AMReX default
