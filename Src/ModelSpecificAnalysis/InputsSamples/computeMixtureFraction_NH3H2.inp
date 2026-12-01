@@ -1,0 +1,21 @@
+# computeMixtureFraction for an NH3/H2/air flame
+# Build with an NH3 mechanism, e.g. Chemistry_Model = grimech30 or your own.
+#
+# Writes Z (Bilger), phi (local equivalence ratio) and, from the element
+# balance, Z_NH3, Z_H2, Z_ox, X_NH3_fuel, X_H2_fuel and blendResidual.
+# X_H2_fuel = X_H2 / (X_H2 + X_NH3) locally.
+
+infile        = plt00000
+fuelNames     = NH3 H2
+fuelMoleFracs = 0.6 0.4      # fuel stream used for Z only
+YO2ox         = 0.233
+YN2ox         = 0.767
+
+equivRatio    = 1
+fuelBlend     = 1
+blendZmin     = 1e-3         # mask X_<fuel>_fuel where sum_k Z_k is below this
+blendFill     = -1
+
+elementMassFracs = 0
+Aux_Variables    = temp
+outsuffix        = _ZPhi
