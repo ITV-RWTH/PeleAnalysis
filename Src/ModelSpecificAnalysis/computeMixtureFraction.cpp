@@ -10,6 +10,8 @@
 #include <iostream>
 #include <set>
 #include <cstring>
+#include <cmath>
+#include <algorithm>
 
 #include <AMReX_ParmParse.H>
 #include <AMReX_MultiFab.H>
@@ -26,7 +28,8 @@ print_usage(int, char* argv[])
 {
   std::cerr
     << "Computes the Bilger mixture fraction Z from an AMReX plotfile, and\n"
-       "optionally the mass fraction of every element in the mechanism.\n"
+       "optionally the mass fraction of every element in the mechanism, the\n"
+       "local equivalence ratio and the local composition of a blended fuel.\n"
        "The fuel stream may be a single species or a blend.\n\n"
 
     << "Usage:\n"
@@ -51,6 +54,18 @@ print_usage(int, char* argv[])
        "0.767)\n"
     << "  elementMassFracs=0|1    Also write Z_<elem> for each mechanism "
        "element (DEF: 0)\n"
+    << "  equivRatio=0|1          Also write the local equivalence ratio phi "
+       "(DEF: 0)\n"
+    << "  phiMax=F                Cap on phi where there is no oxygen (DEF: "
+       "1e10)\n"
+    << "  fuelBlend=0|1           Also write, per fuel component, Z_<fuel> and "
+       "the\n"
+    << "                          local fuel mole fraction X_<fuel>_fuel (DEF: "
+       "0)\n"
+    << "  blendZmin=F             Below this total fuel mass fraction "
+       "X_<fuel>_fuel\n"
+    << "                          is set to blendFill (DEF: 1e-3)\n"
+    << "  blendFill=F             Fill value for masked cells (DEF: -1)\n"
     << "  outsuffix=STR           Suffix appended to the input name (DEF: "
        "_ZC)\n"
     << "  finestLevel=N           Finest AMR level used (DEF: finest in "
@@ -160,6 +175,24 @@ main(int argc, char* argv[])
     pp.query("outsuffix", outsuffix);
     int elementMassFracs = 0;
     pp.query("elementMassFracs", elementMassFracs);
+    int equivRatio = 0;
+    pp.query("equivRatio", equivRatio);
+    Real phiMax = 1.0e10;
+    pp.query("phiMax", phiMax);
+    int fuelBlend = 0;
+    pp.query("fuelBlend", fuelBlend);
+    Real blendZmin = 1.0e-3;
+    pp.query("blendZmin", blendZmin);
+    Real blendFill = -1.0;
+    pp.query("blendFill", blendFill);
+    // Upper bound on the number of fuel components fuelBlend can handle; it
+    // only sizes the fixed arrays handed to the device kernel.
+    constexpr int maxBlend = 8;
+    if (fuelBlend && nFuel > maxBlend) {
+      amrex::Abort(
+        "fuelBlend supports at most " + std::to_string(maxBlend) +
+        " fuel components");
+    }
     Vector<int> is_per(AMREX_SPACEDIM, 1);
     pp.queryarr("is_per", is_per, 0, AMREX_SPACEDIM);
     DataServices::SetBatchMode();
@@ -211,15 +244,21 @@ main(int argc, char* argv[])
     }
 
     // Output layout: Z, then one elemental mass fraction per element in the
-    // mechanism when they are requested, then the auxiliary variables.
+    // mechanism when they are requested, then phi, then the fuel blend block
+    // (Z_<fuel> per component, Z_ox, X_<fuel>_fuel per component and the
+    // residual of the decomposition), then the auxiliary variables.
     constexpr int idZlocal = 0; // Z out here
     const int idElemOut = 1;
     const int nElemOut = elementMassFracs ? NUM_ELEMENTS : 0;
+    const int idPhiOut = idElemOut + nElemOut;
+    const int nPhiOut = equivRatio ? 1 : 0;
+    const int idBlendOut = idPhiOut + nPhiOut;
+    const int nBlendOut = fuelBlend ? 2 * nFuel + 2 : 0;
 
-    const int idAuxLocal = NUM_SPECIES; // aux vars start here in input
-    const int idAuxOut = 1 + nElemOut;  // aux vars start here in output
+    const int idAuxLocal = NUM_SPECIES;            // aux vars start in input
+    const int idAuxOut = idBlendOut + nBlendOut;   // aux vars start in output
     const int nCompIn = NUM_SPECIES + nAuxVar;
-    const int nCompOut = 1 + nElemOut + nAuxVar;
+    const int nCompOut = idAuxOut + nAuxVar;
     Vector<std::string> outNames(nCompOut);
     Vector<std::string> inNames(nCompIn);
     Vector<int> destFillComps(nCompIn);
@@ -233,6 +272,17 @@ main(int argc, char* argv[])
     for (int e = 0; e < nElemOut; ++e) {
       outNames[idElemOut + e] = "Z_" + elemNames[e];
     }
+    if (equivRatio) {
+      outNames[idPhiOut] = "phi";
+    }
+    if (fuelBlend) {
+      for (int f = 0; f < nFuel; ++f) {
+        outNames[idBlendOut + f] = "Z_" + fuelNames[f];
+        outNames[idBlendOut + nFuel + 1 + f] = "X_" + fuelNames[f] + "_fuel";
+      }
+      outNames[idBlendOut + nFuel] = "Z_ox";
+      outNames[idBlendOut + 2 * nFuel + 1] = "blendResidual";
+    }
 
     // Auxiliary variables are read into the input MultiFab and appended,
     // unchanged, to the output plotfile after the computed field
@@ -243,6 +293,14 @@ main(int argc, char* argv[])
       destFillComps[idAuxLocal + ivar] = idAuxLocal + ivar;
       inNames[idAuxLocal + ivar] = auxVar[ivar];
       outNames[idAuxOut + ivar] = auxVar[ivar];
+    }
+    {
+      std::set<std::string> seen;
+      for (const auto& nm : outNames) {
+        if (!seen.insert(nm).second) {
+          amrex::Abort("Output variable " + nm + " would be written twice");
+        }
+      }
     }
 
     Vector<MultiFab> outdata(Nlev);
@@ -407,6 +465,193 @@ main(int argc, char* argv[])
       }
     }
 
+    // ------------------------------------------------------------------------
+    // Equivalence ratio and fuel blend. Both work on the element moles per unit
+    // mass of mixture,
+    //   n_e = sum_i nmol(e,i) Y_i,   nmol(e,i) = n_{e,i} / W_i,
+    // which are conserved by chemistry, so neither quantity changes between
+    // the fresh and the burnt state of the same parcel.
+    // ------------------------------------------------------------------------
+    const bool needElemMoles = equivRatio || fuelBlend;
+    int iC = -1, iH = -1, iO = -1;
+    for (int e = 0; e < NUM_ELEMENTS; ++e) {
+      if (elemNames[e] == "C") {
+        iC = e;
+      } else if (elemNames[e] == "H") {
+        iH = e;
+      } else if (elemNames[e] == "O") {
+        iO = e;
+      }
+    }
+    if (equivRatio && iO < 0) {
+      amrex::Abort("equivRatio needs a mechanism that carries O");
+    }
+
+    Vector<Real> nmol_h(NUM_ELEMENTS * NUM_SPECIES, 0.0);
+    for (int e = 0; e < NUM_ELEMENTS; ++e) {
+      for (int i = 0; i < NUM_SPECIES; ++i) {
+        nmol_h[e * NUM_SPECIES + i] = ecomp[i * NUM_ELEMENTS + e] / mwt[i];
+      }
+    }
+
+    // Fuel blend: the element content of a cell is decomposed into K + 1
+    // source materials, the K pure fuel components and the oxidizer stream,
+    //   n_e = sum_m A(e,m) c_m,
+    // with A(e,m) the element moles per unit mass of material m. c_m is then
+    // the local mass fraction of material that originated from source m. The
+    // system is solved in the least-squares sense, c = (A^T A)^{-1} A^T n, so
+    // that elements carried by none of the sources (or redundant ones such as
+    // Ar in air) do no harm. It is only solvable when the columns of A are
+    // linearly independent, which is checked here once.
+    const int nSrc = fuelBlend ? nFuel + 1 : 0;
+    Vector<Real> Amat_h(NUM_ELEMENTS * std::max(nSrc, 1), 0.0); // A(e,m)
+    Vector<Real> Pmat_h(std::max(nSrc, 1) * NUM_ELEMENTS, 0.0); // P(m,e)
+    Vector<Real> invW_h(std::max(nFuel, 1), 0.0);
+    if (fuelBlend) {
+      Vector<std::string> srcNames(nSrc);
+      for (int m = 0; m < nSrc; ++m) {
+        srcNames[m] = (m < nFuel) ? fuelNames[m] : std::string("oxidizer");
+        for (int e = 0; e < NUM_ELEMENTS; ++e) {
+          Real a = 0.0;
+          if (m < nFuel) {
+            a = nmol_h[e * NUM_SPECIES + fuelIdx[m]];
+          } else {
+            for (int i = 0; i < NUM_SPECIES; ++i) {
+              a += nmol_h[e * NUM_SPECIES + i] * YO[i];
+            }
+          }
+          Amat_h[e * nSrc + m] = a;
+        }
+      }
+      for (int f = 0; f < nFuel; ++f) {
+        invW_h[f] = 1.0 / mwt[fuelIdx[f]];
+      }
+
+      // Rank check by modified Gram-Schmidt on the normalised columns: a column
+      // that is (nearly) a combination of the ones before it leaves almost
+      // nothing behind once those are projected out.
+      {
+        Vector<Vector<Real>> q;
+        for (int m = 0; m < nSrc; ++m) {
+          Vector<Real> v(NUM_ELEMENTS);
+          Real nrm = 0.0;
+          for (int e = 0; e < NUM_ELEMENTS; ++e) {
+            v[e] = Amat_h[e * nSrc + m];
+            nrm += v[e] * v[e];
+          }
+          nrm = std::sqrt(nrm);
+          if (nrm <= 0.0) {
+            amrex::Abort("fuelBlend: source " + srcNames[m] +
+                         " carries no element of the mechanism");
+          }
+          for (auto& x : v) {
+            x /= nrm;
+          }
+          for (const auto& u : q) {
+            Real d = 0.0;
+            for (int e = 0; e < NUM_ELEMENTS; ++e) {
+              d += u[e] * v[e];
+            }
+            for (int e = 0; e < NUM_ELEMENTS; ++e) {
+              v[e] -= d * u[e];
+            }
+          }
+          Real rem = 0.0;
+          for (int e = 0; e < NUM_ELEMENTS; ++e) {
+            rem += v[e] * v[e];
+          }
+          rem = std::sqrt(rem);
+          if (rem < 1.0e-8) {
+            std::string prev;
+            for (int g = 0; g < m; ++g) {
+              prev += (g ? ", " : "") + srcNames[g];
+            }
+            amrex::Abort(
+              "fuelBlend: the element composition of " + srcNames[m] +
+              " is a combination of that of " + prev +
+              ", so the sources cannot be told apart from the element mass "
+              "fractions. Remove or merge fuel components.");
+          }
+          for (auto& x : v) {
+            x /= rem;
+          }
+          q.push_back(v);
+        }
+      }
+
+      // P = (A^T A)^{-1} A^T, inverting the small Gram matrix by Gauss-Jordan
+      // elimination with partial pivoting.
+      Vector<Real> G(nSrc * nSrc, 0.0), Ginv(nSrc * nSrc, 0.0);
+      for (int a = 0; a < nSrc; ++a) {
+        Ginv[a * nSrc + a] = 1.0;
+        for (int b = 0; b < nSrc; ++b) {
+          for (int e = 0; e < NUM_ELEMENTS; ++e) {
+            G[a * nSrc + b] += Amat_h[e * nSrc + a] * Amat_h[e * nSrc + b];
+          }
+        }
+      }
+      for (int col = 0; col < nSrc; ++col) {
+        int piv = col;
+        for (int r = col + 1; r < nSrc; ++r) {
+          if (std::abs(G[r * nSrc + col]) > std::abs(G[piv * nSrc + col])) {
+            piv = r;
+          }
+        }
+        for (int c = 0; c < nSrc; ++c) {
+          std::swap(G[col * nSrc + c], G[piv * nSrc + c]);
+          std::swap(Ginv[col * nSrc + c], Ginv[piv * nSrc + c]);
+        }
+        const Real d = G[col * nSrc + col];
+        for (int c = 0; c < nSrc; ++c) {
+          G[col * nSrc + c] /= d;
+          Ginv[col * nSrc + c] /= d;
+        }
+        for (int r = 0; r < nSrc; ++r) {
+          if (r == col) {
+            continue;
+          }
+          const Real fct = G[r * nSrc + col];
+          for (int c = 0; c < nSrc; ++c) {
+            G[r * nSrc + c] -= fct * G[col * nSrc + c];
+            Ginv[r * nSrc + c] -= fct * Ginv[col * nSrc + c];
+          }
+        }
+      }
+      for (int m = 0; m < nSrc; ++m) {
+        for (int e = 0; e < NUM_ELEMENTS; ++e) {
+          Real p = 0.0;
+          for (int b = 0; b < nSrc; ++b) {
+            p += Ginv[m * nSrc + b] * Amat_h[e * nSrc + b];
+          }
+          Pmat_h[m * NUM_ELEMENTS + e] = p;
+        }
+      }
+      Print() << "Fuel blend decomposition into: ";
+      for (int m = 0; m < nSrc; ++m) {
+        Print() << srcNames[m] << (m + 1 < nSrc ? ", " : "\n");
+      }
+    }
+
+    // The tables go to the device as plain arrays; they are too large to be
+    // captured by value in the kernel on every backend.
+    Gpu::DeviceVector<Real> nmol_d(nmol_h.size());
+    Gpu::DeviceVector<Real> Amat_d(Amat_h.size());
+    Gpu::DeviceVector<Real> Pmat_d(Pmat_h.size());
+    Gpu::DeviceVector<Real> invW_d(invW_h.size());
+    Gpu::copyAsync(Gpu::hostToDevice, nmol_h.begin(), nmol_h.end(),
+                   nmol_d.begin());
+    Gpu::copyAsync(Gpu::hostToDevice, Amat_h.begin(), Amat_h.end(),
+                   Amat_d.begin());
+    Gpu::copyAsync(Gpu::hostToDevice, Pmat_h.begin(), Pmat_h.end(),
+                   Pmat_d.begin());
+    Gpu::copyAsync(Gpu::hostToDevice, invW_h.begin(), invW_h.end(),
+                   invW_d.begin());
+    Gpu::streamSynchronize();
+    const Real* nmol_p = nmol_d.data();
+    const Real* Amat_p = Amat_d.data();
+    const Real* Pmat_p = Pmat_d.data();
+    const Real* invW_p = invW_d.data();
+
     for (int lev = 0; lev < Nlev; ++lev) {
       const BoxArray ba = amrData.boxArray(lev);
       const DistributionMapping dm(ba);
@@ -421,6 +666,9 @@ main(int argc, char* argv[])
       auto in_ma = indata.const_arrays();
       auto out_ma = outdata[lev].arrays();
       const int doElem = elementMassFracs;
+      const int doPhi = equivRatio;
+      const int doBlend = fuelBlend;
+      const int doElemMoles = needElemMoles;
       amrex::ParallelFor(
         outdata[lev],
         [=] AMREX_GPU_DEVICE(int box_no, int i, int j, int k) noexcept {
@@ -437,6 +685,67 @@ main(int argc, char* argv[])
                 Ze += w_elem(e, n) * in_ma[box_no](i, j, k, n);
               }
               out_ma[box_no](i, j, k, idElemOut + e) = Ze;
+            }
+          }
+
+          if (doElemMoles) {
+            Real nel[NUM_ELEMENTS];
+            for (int e = 0; e < NUM_ELEMENTS; ++e) {
+              nel[e] = 0.0;
+              for (int n = 0; n < NUM_SPECIES; ++n) {
+                nel[e] += nmol_p[e * NUM_SPECIES + n] * in_ma[box_no](i, j, k, n);
+              }
+            }
+
+            if (doPhi) {
+              // phi = (2 n_C + n_H / 2) / n_O: the oxygen atoms needed to
+              // turn all C into CO2 and all H into H2O, over those present.
+              // N is taken to end up as N2 and so needs none.
+              const Real need =
+                (iC >= 0 ? 2.0 * nel[iC] : 0.0) + (iH >= 0 ? 0.5 * nel[iH] : 0.0);
+              const Real have = nel[iO];
+              out_ma[box_no](i, j, k, idPhiOut) =
+                (need < phiMax * have) ? need / have : phiMax;
+            }
+
+            if (doBlend) {
+              Real c[maxBlend + 1];
+              Real Zfuel = 0.0;
+              for (int m = 0; m < nSrc; ++m) {
+                c[m] = 0.0;
+                for (int e = 0; e < NUM_ELEMENTS; ++e) {
+                  c[m] += Pmat_p[m * NUM_ELEMENTS + e] * nel[e];
+                }
+                out_ma[box_no](i, j, k, idBlendOut + m) = c[m];
+                if (m < nFuel) {
+                  Zfuel += c[m];
+                }
+              }
+              Real xsum = 0.0;
+              for (int f = 0; f < nFuel; ++f) {
+                xsum += amrex::max(c[f], 0.0) * invW_p[f];
+              }
+              const bool masked = (Zfuel < blendZmin) || (xsum <= 0.0);
+              for (int f = 0; f < nFuel; ++f) {
+                out_ma[box_no](i, j, k, idBlendOut + nSrc + f) =
+                  masked ? blendFill
+                         : amrex::max(c[f], 0.0) * invW_p[f] / xsum;
+              }
+              // Relative element-space residual of the decomposition: zero
+              // when the cell is an exact mix of the sources, non-zero where
+              // differential diffusion has separated elements that the sources
+              // tie together (e.g. N from O in air).
+              Real r2 = 0.0, n2 = 0.0;
+              for (int e = 0; e < NUM_ELEMENTS; ++e) {
+                Real fit = 0.0;
+                for (int m = 0; m < nSrc; ++m) {
+                  fit += Amat_p[e * nSrc + m] * c[m];
+                }
+                r2 += (nel[e] - fit) * (nel[e] - fit);
+                n2 += nel[e] * nel[e];
+              }
+              out_ma[box_no](i, j, k, idBlendOut + nSrc + nFuel) =
+                (n2 > 0.0) ? std::sqrt(r2 / n2) : 0.0;
             }
           }
         });

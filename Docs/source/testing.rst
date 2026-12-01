@@ -52,6 +52,10 @@ Available suites
      - 49 assertions; exact data comparison; batches of plotfiles; header
        versions, 32/64 bit, verbatim copy of extra content; 3D serial + MPI
        (2 and 4 ranks)
+   * - :doc:`computeMixtureFraction <testing/computeMixtureFraction>`
+     - Bilger mixture fraction, local equivalence ratio and fuel blend
+     - 81 assertions; fresh and burnt NH3/H2 and NH3/H2/CH4 mixtures against
+       analytic values; air and fuel limits; abort on inseparable blends
 
 .. toctree::
    :hidden:
@@ -61,6 +65,7 @@ Available suites
    testing/stream
    testing/isosurface
    testing/repackPlt
+   testing/computeMixtureFraction
 
 Adding a new suite
 ##################
