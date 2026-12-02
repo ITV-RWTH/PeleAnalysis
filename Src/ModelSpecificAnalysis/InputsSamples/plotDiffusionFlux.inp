@@ -1,0 +1,26 @@
+# Example input file for plotDiffusionFlux
+# Computes the mixture-averaged species diffusion flux vectors j_i (kg/(m^2 s))
+# of every cell of an AMReX/PeleLMeX plot file:
+#   j_i = -rhoD_i grad(X_i) [- rhoD_i chi_i grad(T)/T]  - Y_i sum_k j_k
+# Output: <infile>_J with components j_x(sp), j_y(sp), j_z(sp) per species.
+
+#------------------- IO CONTROL -----------------------------------------------------------
+infile = plt00500                          # Input AMReX plot file (must contain Y(...), temp, density)
+n_files = 64                               # DEF: AMReX default; max number of plotfile data
+                                           # files written (VisMF), clamped to the MPI rank count
+
+#------------------- AMR Control ----------------------------------------------------------
+finestLevel = 2                            # DEF: finest level in file; Finest AMR level to process
+
+#------------------- Gradient boundaries --------------------------------------------------
+is_per = 1 1 0                             # DEF: 0 0 0; periodic directions
+sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry directions (else zero gradient)
+
+#------------------- Transport ------------------------------------------------------------
+# transport.use_soret = 1                  # DEF: 0; add the Soret (thermal diffusion) term
+
+#------------------- Auxiliary variables --------------------------------------------------
+Aux_Variables = density                    # DEF: ""; variable names copied unchanged to output
+
+#------------------- Additional Flags -----------------------------------------------------
+# verbose                                  # Uncomment to enable verbose AMReX data loading output
