@@ -28,6 +28,7 @@ TINY_PROFILE = FALSE
 #EBASE=plotQPD
 #EBASE=plotTYtoLe
 #EBASE=plotTransportCoeff
+#EBASE=plotDiffusionFlux
 #EBASE=plotXtoY
 #EBASE=plotYtoX
 #EBASE=computeMixtureFraction
