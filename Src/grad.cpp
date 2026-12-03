@@ -17,11 +17,11 @@ static void
 print_usage(int, char* argv[])
 {
   std::cerr << "Usage:\n"
-            << "  " << argv[0] << " infile=FILE compName=NAME [OPTIONS]\n\n"
+            << "  " << argv[0] << " infile=FILE gradVar=NAME [OPTIONS]\n\n"
 
             << "Required arguments:\n"
             << "  infile=FILE        AMReX plotfile\n"
-            << "  compName=NAME      Component for gradient evaluation\n\n"
+            << "  gradVar=NAME       Component for gradient evaluation\n\n"
 
             << "Options:\n"
             << "  -h, --help         Show this help message\n\n"
@@ -84,7 +84,7 @@ main(int argc, char* argv[])
         idC = i;
     }
     if (idC < 0) {
-      Print() << "Cannot find " << gradVar << " data in pltfile \n";
+      amrex::Abort("Cannot find " + gradVar + " data in pltfile");
     }
 
     // Auxiliary variables
@@ -261,10 +261,13 @@ main(int argc, char* argv[])
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
-    Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    Vector<IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(state), nnames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(state), nnames, geoms, amrData.Time(),
+      isteps, refRatios);
   }
   amrex::Finalize();
   return 0;
