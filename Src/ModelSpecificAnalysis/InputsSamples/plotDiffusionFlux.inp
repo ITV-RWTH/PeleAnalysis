@@ -14,7 +14,7 @@ finestLevel = 2                            # DEF: finest level in file; Finest A
 
 #------------------- Gradient boundaries --------------------------------------------------
 is_per = 1 1 0                             # DEF: 0 0 0; periodic directions
-sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry directions (else zero gradient)
+                                           # (else zero normal gradient, also right at symmetry planes)
 
 #------------------- Transport ------------------------------------------------------------
 # transport.use_soret = 1                  # DEF: 0; add the Soret (thermal diffusion) term
