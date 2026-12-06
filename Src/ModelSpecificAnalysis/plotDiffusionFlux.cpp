@@ -91,12 +91,11 @@ main(int argc, char* argv[])
       pp.get("Aux_Variables", auxVar[ivar], ivar);
     }
 
-    // Domain boundaries for the gradients (as in grad.cpp): periodic,
-    // symmetric (reflect_odd) or else zero-gradient (Neumann)
+    // Domain boundaries for the gradients: periodic, else zero normal
+    // gradient (Neumann), which is also the correct symmetry condition for
+    // the scalars X and T
     Vector<int> is_per(AMREX_SPACEDIM, 0);
     pp.queryarr("is_per", is_per, 0, AMREX_SPACEDIM);
-    Vector<int> sym_dir(AMREX_SPACEDIM, 0);
-    pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
 
     int idYin = -1;
     int idTin = -1;
@@ -251,8 +250,6 @@ main(int argc, char* argv[])
     for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else if (sym_dir[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
       } else {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
       }
@@ -357,10 +354,13 @@ main(int argc, char* argv[])
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
-    Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    Vector<IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;
