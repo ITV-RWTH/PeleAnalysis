@@ -444,8 +444,13 @@ gradient
 Computes the cell-centered gradient of ``ncomp`` scalar fields using
 AMReX's ``MLMG`` / ``MLPoisson`` solver with 4th-order accuracy.
 Boundary conditions are set automatically from the periodicity and
-an optional ``sym_dir`` ParmParse flag for symmetric (reflect-odd)
-directions.
+the optional ParmParse flags ``sym_dir`` (symmetry plane on both sides of
+that direction) and ``odd_dir``. At a symmetry plane a field is mirrored:
+scalars keep their value, so their normal gradient is zero (the default).
+Set ``odd_dir = 1`` in a direction for fields that flip sign at that plane,
+such as the velocity component normal to it; they are zero on the plane
+(reflect-odd). ``odd_dir`` applies to all ``ncomp`` fields of one call, so
+differentiate fields of different parity in separate calls.
 
 **Inputs**
 

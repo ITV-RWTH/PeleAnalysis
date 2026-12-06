@@ -40,13 +40,19 @@ gradient(
   amrex::ParmParse pp;
   amrex::Vector<int> sym_dir(AMREX_SPACEDIM, 0);
   pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
+  // shortcut: one odd_dir for all ncomp fields; differentiate fields of
+  // different parity (e.g. the components of a vector) in separate calls
+  amrex::Vector<int> odd_dir(AMREX_SPACEDIM, 0);
+  pp.queryarr("odd_dir", odd_dir, 0, AMREX_SPACEDIM);
 
   const amrex::IntVect periodicity = geoms[0].periodicity().intVect();
   for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
     if (periodicity[idim] == 1) {
       lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::Periodic;
     } else {
-      if (sym_dir[idim] == 1) {
+      // At a symmetry plane a field is odd (zero on the plane) if it flips
+      // sign there (odd_dir = 1), else even (zero normal gradient)
+      if (sym_dir[idim] == 1 && odd_dir[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::reflect_odd;
       } else {
         lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::Neumann;
