@@ -375,9 +375,11 @@ main(int argc, char* argv[])
               const bool get_lam = false;
               const bool get_Ddiag = true;
               const bool get_chi = (do_soret == 1);
-              pele::physics::transport::SimpleTransport::transport(
+              // PelePhysics works in CGS: density in g/cm^3
+              const Real rho_cgs = rho_a(i, j, k) * 1.0e-3;
+              pele::physics::PhysicsType::transport_type::transport(
                 get_xi, get_mu, get_lam, get_Ddiag, get_chi, T_a(i, j, k),
-                rho_a(i, j, k), Yloc, Dcoeff, chi, mu_dummy, xi_dummy, lam,
+                rho_cgs, Yloc, Dcoeff, chi, mu_dummy, xi_dummy, lam,
                 ltransparm);
 
               // inverse molecular weights
@@ -393,11 +395,8 @@ main(int argc, char* argv[])
                 chi[n] *= Dcoeff[n]; // chi->theta
               }
 
-              // species concentration
-              CKYTCR(rho_a(i, j, k), T_a(i, j, k), Yloc, ci);
-              for (int n = 0; n < NUM_SPECIES; n++) {
-                ci[n] *= 1e3 * 1e-6; // correction + mks -> cgs
-              }
+              // species concentration in mol/cm^3
+              CKYTCR(rho_cgs, T_a(i, j, k), Yloc, ci);
 
               if (!use_plotfile_rate) {
                 CKWC(T_a(i, j, k), ci, wdot); // returns molar production rate
@@ -433,6 +432,26 @@ main(int argc, char* argv[])
     // Compute Gradients
     //------------------------------------------------------------------------------------------------------------------------
 
+    // Domain boundary conditions of the gradient operator for a field of
+    // parity comp: -1 for a scalar (Y_F, T, mean molecular weight), n for the
+    // n component of a diffusive flux. At a symmetry plane (sym_dir) a scalar
+    // and the flux components parallel to it have a zero gradient (Neumann);
+    // the flux component normal to it is mirrored with a sign change (zero at
+    // the plane, reflect_odd).
+    auto domain_bc = [&](int comp) {
+      std::array<LinOpBCType, AMREX_SPACEDIM> bc;
+      for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
+        if (is_per[idim] == 1) {
+          bc[idim] = LinOpBCType::Periodic;
+        } else if (sym_dir[idim] == 1 && idim == comp) {
+          bc[idim] = LinOpBCType::reflect_odd;
+        } else {
+          bc[idim] = LinOpBCType::Neumann;
+        }
+      }
+      return bc;
+    };
+
 #ifdef AMREX_USE_EB
 
     if (verbose)
@@ -452,21 +471,8 @@ main(int argc, char* argv[])
 
     if (verbose)
       Print() << "Setting Boundary Conditions" << std::endl;
-    std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-    std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-      if (is_per[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else {
-        if (sym_dir[idim] == 1) {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
-        } else {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
-        }
-      }
-    }
 
-    poisson.setDomainBC(lo_bc, hi_bc);
+    poisson.setDomainBC(domain_bc(-1), domain_bc(-1));
     if (verbose)
       Print() << "BC's set and solver setup finished" << std::endl;
 
@@ -485,20 +491,7 @@ main(int argc, char* argv[])
 
     if (verbose)
       Print() << "Setting Boundary Conditions" << std::endl;
-    std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-    std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-      if (is_per[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else {
-        if (sym_dir[idim] == 1) {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
-        } else {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
-        }
-      }
-    }
-    poisson.setDomainBC(lo_bc, hi_bc);
+    poisson.setDomainBC(domain_bc(-1), domain_bc(-1));
     if (verbose)
       Print() << "BC's set and solver setup finished" << std::endl;
 #endif
@@ -560,6 +553,7 @@ main(int argc, char* argv[])
 
     if (verbose)
       Print() << "Calculating grad" + inNames[idTlocal] << std::endl;
+    poisson.setDomainBC(domain_bc(-1), domain_bc(-1));
     for (int lev = 0; lev < Nlev; ++lev) {
       phi.push_back(std::make_unique<MultiFab>(
         indata[lev], amrex::make_alias, idTlocal, 1));
@@ -590,6 +584,7 @@ main(int argc, char* argv[])
 
     if (verbose)
       Print() << "Calculating W gradient..." << std::endl;
+    poisson.setDomainBC(domain_bc(-1), domain_bc(-1));
     for (int lev = 0; lev < Nlev; ++lev) {
       phi.push_back(
         std::make_unique<MultiFab>(deriveMF[lev], amrex::make_alias, 0, 1));
@@ -685,6 +680,8 @@ main(int argc, char* argv[])
 
       if (verbose)
         Print() << "Calculating gradFspecies" + std::to_string(n) << std::endl;
+      // The n component of the flux is odd across a symmetry plane normal to n
+      poisson.setDomainBC(domain_bc(n), domain_bc(n));
       for (int lev = 0; lev < Nlev; ++lev) {
         phi.push_back(std::make_unique<MultiFab>(
           deriveMF[lev], amrex::make_alias, n + 1, 1));
@@ -720,6 +717,8 @@ main(int argc, char* argv[])
     for (int n = 0; n < AMREX_SPACEDIM; n++) {
       if (verbose)
         Print() << "Calculating gradFsoret" + std::to_string(n) << std::endl;
+      // The n component of the flux is odd across a symmetry plane normal to n
+      poisson.setDomainBC(domain_bc(n), domain_bc(n));
       for (int lev = 0; lev < Nlev; ++lev) {
         phi.push_back(std::make_unique<MultiFab>(
           deriveMF[lev], amrex::make_alias, n + 1 + AMREX_SPACEDIM,
@@ -758,6 +757,8 @@ main(int argc, char* argv[])
     for (int n = 0; n < AMREX_SPACEDIM; n++) {
       if (verbose)
         Print() << "Calculating gradFmolar" + std::to_string(n) << std::endl;
+      // The n component of the flux is odd across a symmetry plane normal to n
+      poisson.setDomainBC(domain_bc(n), domain_bc(n));
       for (int lev = 0; lev < Nlev; ++lev) {
         phi.push_back(std::make_unique<MultiFab>(
           deriveMF[lev], amrex::make_alias, n + 1 + 2 * AMREX_SPACEDIM,

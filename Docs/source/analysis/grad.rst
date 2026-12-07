@@ -30,6 +30,14 @@ Example Input File ``grad.inp``::
         sym_dir = 0 0 0				  # DEF: 0 0 0, sets case symmetry 
         is_per = 1 1 0                            # Required, sets case periodicity (must match the simulation)
 
+``sym_dir = 1`` marks the domain boundaries of a non-periodic direction as
+symmetry planes. There a scalar and the velocity components parallel to the
+plane have a zero gradient, which is also the condition without symmetry. Only
+the velocity component normal to the plane (``x_velocity`` for a symmetry
+plane normal to x, and so on) is mirrored with a sign change, i.e. it is zero
+at the plane. Every variable other than ``x_velocity``, ``y_velocity`` and
+``z_velocity`` is treated as a scalar.
+
 Embedded boundaries
 ###################
 

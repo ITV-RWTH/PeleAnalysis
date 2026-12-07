@@ -137,13 +137,17 @@ including `finestLevel` are processed and written to the output.
 
    #------------------- Boundary conditions --------------------------------------------------
    is_per = 1 1 1                             # Required; periodicity in each direction
-   sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry in each non-periodic direction
+   sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry planes in non-periodic directions
 
 `is_per` sets the periodicity per direction. It is required and must match
 the simulation.
-In non-periodic directions, `sym_dir = 1` applies an odd-reflection (symmetry)
-boundary condition to the gradient operators; otherwise a zero-gradient
-(Neumann) condition is used.
+In non-periodic directions the gradient operators use a zero-gradient
+(Neumann) condition. `sym_dir = 1` marks both domain boundaries of a
+non-periodic direction as symmetry planes. There the scalars
+(:math:`Y_F`, :math:`T`, :math:`\overline{W}`) and the diffusive flux
+components parallel to the plane keep the zero-gradient condition, while the
+flux component normal to the plane is mirrored with a sign change (zero at the
+plane). This matters for the divergence of the fluxes next to the plane.
 ::
 
    #------------------- Additional Flags -----------------------------------------------------

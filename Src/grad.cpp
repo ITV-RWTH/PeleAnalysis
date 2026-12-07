@@ -1,4 +1,5 @@
 #include <string>
+#include <array>
 #include <iostream>
 
 // General AMReX Utils
@@ -176,6 +177,19 @@ main(int argc, char* argv[])
     Vector<int> sym_dir(AMREX_SPACEDIM, 0);
     pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
 
+    // At a symmetry plane a scalar and the velocity components parallel to it
+    // have a zero gradient (Neumann); the velocity component normal to it is
+    // mirrored with a sign change (zero at the plane, reflect_odd). Any
+    // variable other than x/y/z_velocity is treated as a scalar.
+    int oddDir = -1;
+    const std::array<std::string, 3> velNames = {
+      "x_velocity", "y_velocity", "z_velocity"};
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      if (gradVar == velNames[idim]) {
+        oddDir = idim;
+      }
+    }
+
     // Periodicity has no safe default: it must match the simulation
     Vector<int> is_per(AMREX_SPACEDIM, 0);
     pp.getarr("is_per", is_per, 0, AMREX_SPACEDIM);
@@ -258,7 +272,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1) {
+        if (sym_dir[idim] == 1 && idim == oddDir) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
@@ -316,7 +330,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1) {
+        if (sym_dir[idim] == 1 && idim == oddDir) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
