@@ -500,72 +500,80 @@ main(int argc, char* argv[])
     info.setMetricTerm(false);
     info.setMaxCoarseningLevel(0);
 
-    // Domain boundary conditions of the gradient operators
-    std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-    std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-      if (is_per[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else {
-        if (sym_dir[idim] == 1) {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
+    // Domain boundary conditions of the gradient operators for a field of
+    // parity comp: -1 for a scalar, idim for the idim component of a vector.
+    // At a symmetry plane (sym_dir) a scalar and the tangential vector
+    // components are mirrored (zero gradient, Neumann), the normal vector
+    // component is mirrored with a sign change (zero value, reflect_odd).
+    auto domain_bc = [&](int comp) {
+      std::array<LinOpBCType, AMREX_SPACEDIM> bc;
+      for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
+        if (is_per[idim] == 1) {
+          bc[idim] = LinOpBCType::Periodic;
+        } else if (sym_dir[idim] == 1) {
+          bc[idim] =
+            (idim == comp) ? LinOpBCType::reflect_odd : LinOpBCType::Neumann;
         } else {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
+          bc[idim] = LinOpBCType::Neumann;
         }
       }
-    }
+      return bc;
+    };
 
     // Cell-centred gradient (AMREX_SPACEDIM components) of the one-component
     // field phi on level lev, averaged from the face fluxes of a Poisson-like
     // operator. phi needs at least one filled ghost cell; phiCoarse is the
-    // coarse-fine boundary data (level lev - 1, nullptr on level 0). At an EB
-    // wall the operator imposes a zero gradient of phi.
-    auto cell_gradient =
-      [&](int lev, MultiFab& phi, MultiFab const* phiCoarse, MultiFab& grad) {
-        const BoxArray& ba = phi.boxArray();
+    // coarse-fine boundary data (level lev - 1, nullptr on level 0); comp is
+    // the parity of phi for domain_bc. At an EB wall the operator imposes a
+    // zero gradient of phi.
+    auto cell_gradient = [&](
+                           int lev, MultiFab& phi, MultiFab const* phiCoarse,
+                           int comp, MultiFab& grad) {
+      const BoxArray& ba = phi.boxArray();
 #ifdef AMREX_USE_EB
-        MLEBABecLap op(
-          {*geoms[lev]}, {ba}, {dmap[lev]}, info, {eb_factory[lev].get()});
-        op.setVerbose(verbose);
-        op.setMaxOrder(4);
-        // alpha = 0, beta = 1, B = -1: the flux is +grad(phi). Only level 0 of
-        // the operator, which has a single level, needs B.
-        op.setScalars(0.0, 1.0);
-        op.setBCoeffs(0, -1.0);
+      MLEBABecLap op(
+        {*geoms[lev]}, {ba}, {dmap[lev]}, info, {eb_factory[lev].get()});
+      op.setVerbose(verbose);
+      op.setMaxOrder(4);
+      // alpha = 0, beta = 1, B = -1: the flux is +grad(phi). Only level 0 of
+      // the operator, which has a single level, needs B.
+      op.setScalars(0.0, 1.0);
+      op.setBCoeffs(0, -1.0);
 #else
-        MLPoisson op({*geoms[lev]}, {ba}, {dmap[lev]}, info);
-        op.setMaxOrder(4);
+      MLPoisson op({*geoms[lev]}, {ba}, {dmap[lev]}, info);
+      op.setMaxOrder(4);
 #endif
-        op.setDomainBC(lo_bc, hi_bc);
-        if (phiCoarse != nullptr) {
-          op.setCoarseFineBC(phiCoarse, pf.refRatio(lev - 1));
-        }
-        op.setLevelBC(0, &phi);
+      const auto bc = domain_bc(comp);
+      op.setDomainBC(bc, bc);
+      if (phiCoarse != nullptr) {
+        op.setCoarseFineBC(phiCoarse, pf.refRatio(lev - 1));
+      }
+      op.setLevelBC(0, &phi);
 
-        MLMG mlmg(op);
-        std::array<MultiFab, AMREX_SPACEDIM> faces;
-        for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-          const BoxArray fba = convert(ba, IntVect::TheDimensionVector(idim));
+      MLMG mlmg(op);
+      std::array<MultiFab, AMREX_SPACEDIM> faces;
+      for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+        const BoxArray fba = convert(ba, IntVect::TheDimensionVector(idim));
 #ifdef AMREX_USE_EB
-          faces[idim].define(fba, dmap[lev], 1, 0, MFInfo(), *eb_factory[lev]);
+        faces[idim].define(fba, dmap[lev], 1, 0, MFInfo(), *eb_factory[lev]);
 #else
-          faces[idim].define(fba, dmap[lev], 1, 0);
+        faces[idim].define(fba, dmap[lev], 1, 0);
 #endif
-        }
+      }
 
-        grad.setVal(0.0);
+      grad.setVal(0.0);
 #ifdef AMREX_USE_EB
-        mlmg.getFluxes(
-          {amrex::GetArrOfPtrs(faces)}, {&phi}, MLMG::Location::FaceCentroid);
-        EB_average_face_to_cellcenter(grad, 0, amrex::GetArrOfConstPtrs(faces));
+      mlmg.getFluxes(
+        {amrex::GetArrOfPtrs(faces)}, {&phi}, MLMG::Location::FaceCentroid);
+      EB_average_face_to_cellcenter(grad, 0, amrex::GetArrOfConstPtrs(faces));
 #else
-        mlmg.getFluxes(
-          {amrex::GetArrOfPtrs(faces)}, {&phi}, MLMG::Location::FaceCenter);
-        average_face_to_cellcenter(grad, 0, amrex::GetArrOfConstPtrs(faces));
-        // The MLPoisson flux is -grad(phi)
-        grad.mult(-1.0, 0, AMREX_SPACEDIM);
+      mlmg.getFluxes(
+        {amrex::GetArrOfPtrs(faces)}, {&phi}, MLMG::Location::FaceCenter);
+      average_face_to_cellcenter(grad, 0, amrex::GetArrOfConstPtrs(faces));
+      // The MLPoisson flux is -grad(phi)
+      grad.mult(-1.0, 0, AMREX_SPACEDIM);
 #endif
-      };
+    };
 
     for (int lev = 0; lev < Nlev; ++lev) {
       const BoxArray ba = pf.boxArray(lev);
@@ -589,7 +597,7 @@ main(int argc, char* argv[])
 
       MultiFab cellavg_gradient(ba, dmap[lev], AMREX_SPACEDIM, 0);
       cell_gradient(
-        lev, ProgVar, lev > 0 ? &ProgVarCoarse : nullptr, cellavg_gradient);
+        lev, ProgVar, lev > 0 ? &ProgVarCoarse : nullptr, -1, cellavg_gradient);
 
       // Compute ||\nabla c||
 
@@ -694,7 +702,7 @@ main(int argc, char* argv[])
         MultiFab cell_avgg(ba, dmap[lev], AMREX_SPACEDIM, 0);
         cell_gradient(
           lev, FlameNormalIdim, lev > 0 ? &FlameNormalIdimCoarse : nullptr,
-          cell_avgg);
+          idim, cell_avgg);
 
         // Add d N_i / d x_i to curvature
         MultiFab::Add(
@@ -766,7 +774,8 @@ main(int argc, char* argv[])
 
           MultiFab cell_avgg(ba, dmap[lev], AMREX_SPACEDIM, 0);
           cell_gradient(
-            lev, gradIdim, lev > 0 ? &gradIdimCoarse : nullptr, cell_avgg);
+            lev, gradIdim, lev > 0 ? &gradIdimCoarse : nullptr, idim,
+            cell_avgg);
 
           // Copy in Hessian
           MultiFab::Copy(Hessian, cell_avgg, 0, (idim) * 3, AMREX_SPACEDIM, 0);
@@ -883,7 +892,7 @@ main(int argc, char* argv[])
 
           MultiFab cell_avgg(ba, dmap[lev], AMREX_SPACEDIM, 0);
           cell_gradient(
-            lev, velIdim, lev > 0 ? &velIdimCoarse : nullptr, cell_avgg);
+            lev, velIdim, lev > 0 ? &velIdimCoarse : nullptr, idim, cell_avgg);
 
           // Copy in strain tensor
           MultiFab::Copy(
