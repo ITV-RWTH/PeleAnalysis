@@ -10,8 +10,8 @@ finestLevel = 0                            # DEF: finest level of plot file; Set
 
 #------------------- Boundary conditions --------------------------------------------------
 is_per = 1 1 0                             # Required; periodicity in each direction
-sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry (odd reflection) in
-                                           # non-periodic directions
+sym_dir = 0 0 0                            # DEF: 0 0 0; symmetry planes at the domain
+                                           # boundaries of non-periodic directions
 
 #------------------- Variables ------------------------------------------------------------
 Aux_Variables = density temp               # DEF: ""; Variable names to be taken from input
