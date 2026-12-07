@@ -12,6 +12,8 @@
 
 #include <mechanism.H>
 #include <PelePhysics.H>
+// m2c/c2m below; on SYCL builds PelePhysics.H does not pull this in
+#include <Utilities.H>
 
 using namespace amrex;
 namespace m2c = pele::physics::utilities::mks2cgs;
