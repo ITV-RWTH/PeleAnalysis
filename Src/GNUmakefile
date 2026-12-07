@@ -37,6 +37,7 @@ USE_CUDA      = FALSE
 #EBASE   = curvature
 #EBASE   = diffPlts
 #EBASE   = dumpFABslice
+#EBASE   = enstrophy
 #EBASE   = favreAvgPlotfiles
 #EBASE   = filterPlt
 #EBASE   = flattenAMRFile
