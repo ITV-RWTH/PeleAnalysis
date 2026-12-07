@@ -76,9 +76,12 @@ Parameters
    match the simulation.
 
 ``sym_dir``
-   Symmetry in each non-periodic direction (``1`` applies an odd-reflection
-   boundary condition to the gradient operators, ``0`` a zero-gradient
-   condition). Default: ``0`` in all directions.
+   Symmetry planes at both domain boundaries in each non-periodic direction
+   (``1``) or not (``0``, zero-gradient condition). At a symmetry plane the
+   progress variable and the components of the flame normal, its gradient and
+   the velocity parallel to the plane have a zero gradient, while their
+   component normal to the plane is mirrored with a sign change (zero at the
+   plane). Default: ``0`` in all directions.
 
 ``Aux_Variables``
    Names of variables copied unchanged from input to output plotfile.
