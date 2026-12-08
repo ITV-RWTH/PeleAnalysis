@@ -59,6 +59,11 @@ wrote into the plotfile.
        operators; results are only computed where ``volFrac > 0``.
      - yes
      - no
+   * - :doc:`../analysis/integral`
+     - Every integrand is weighted by the cell volume fraction, so cut cells
+       contribute their partial volume/area/length.
+     - no
+     - yes
 
 All other tools ignore EB, even when built with ``USE_EB=TRUE``.
 
@@ -139,3 +144,7 @@ been run on a GPU as part of this review.
    * - ``curvature``
      - Runs on GPU
      - As ``grad``.
+   * - ``integral``
+     - Runs on GPU
+     - Coarse cells covered by a finer level are masked on the device; the
+       integrals are accumulated with ``ParallelFor`` and atomic adds.
