@@ -148,8 +148,7 @@ been run on a GPU as part of this review.
        ``ParallelFor`` kernels.
    * - ``curvature``
      - Runs on GPU
-     - As ``grad``. The file min/max reduction synchronises once per box, which
-       is correct but slow.
+     - As ``grad``.
    * - ``integral``
      - Runs on GPU
      - Coarse cells covered by a finer level are masked on the device; the
