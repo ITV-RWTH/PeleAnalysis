@@ -53,7 +53,7 @@ Test matrix
      - As per_3d
    * - surface check
      - Run-time ``check_surface`` of isosurface, all cases above
-     - No element edge longer than 1.5 cell diagonals reported
+     - No element edge longer than 1.5 level-0 cell diagonals reported
    * - binMEF
      - ``binMEF`` with ``is_per`` on per_2d, per_amr_2d, per_3d, per_amr_3d,
        7 x 5 bins in :math:`x, y`

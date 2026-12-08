@@ -45,7 +45,8 @@ Available suites
    * - :doc:`isosurface <testing/isosurface>`
      - Iso lines and surfaces on periodic domains
      - Measure against a non-periodic reference to round-off; node positions
-       and edge lengths; 2D + 3D serial, uniform and two-level grids
+       and edge lengths; ``binMEF`` binning; distance function; 2D + 3D serial
+       + MPI (1 to 4 ranks), uniform and two-level grids
    * - :doc:`repackPlt <testing/repackPlt>`
      - Rewriting plotfiles with a chosen number of data files
      - 49 assertions; exact data comparison; batches of plotfiles; header

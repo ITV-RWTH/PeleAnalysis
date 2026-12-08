@@ -48,9 +48,9 @@ Available suites
        4 ranks)
    * - ``isosurface/``
      - Iso lines and surfaces (``isosurface``) on periodic domains
-     - 18 assertions: measure against a non-periodic reference to round-off,
-       node positions and edge lengths; 2D + 3D serial, uniform and two-level
-       grids
+     - 86 assertions: measure against a non-periodic reference to round-off,
+       node positions and edge lengths, ``binMEF`` binning, distance function;
+       2D + 3D serial + MPI (1 to 4 ranks), uniform and two-level grids
    * - ``repackPlt/``
      - Rewriting plotfiles with a chosen number of data files (``n_files``)
      - 49 assertions: exact box-by-box data comparison, file counts, batches

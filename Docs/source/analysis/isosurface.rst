@@ -48,8 +48,8 @@ Tool Options
    
    #------------------- Options ------------------------------------------------------------
    computeArea = 1                            # [0, 1], DEF: 0; Compute surface area (length in 2D) of isosurface.
-   check_surface = 1                          # [0, 1], DEF: 1; Warn (stderr) if an element edge is longer than edge_length_tol finest cell diagonals.
-   edge_length_tol = 1.5                      # DEF: 1.5; Tolerance of check_surface, in finest cell diagonals.
+   check_surface = 1                          # [0, 1], DEF: 1; Warn (stderr) if an element edge is longer than edge_length_tol level-0 cell diagonals.
+   edge_length_tol = 1.5                      # DEF: 1.5; Tolerance of check_surface, in level-0 cell diagonals.
    rm_external_elements = true                # [true, false], DEF: true; Remove nodes outside of g1box before merging set with master list.
    build_distance_function = false            # [true, false], DEF: false; create cc signed distance function.
    dmax = 1e-3                                # DEF: dx of coarse level; Maximum distance from surface for build_distance_function.
@@ -104,7 +104,7 @@ The plotfile does not store the periodicity of the case; set it with ``is_per``.
 
 Elements that cross a periodic boundary have nodes on both sides of the domain. ``computeArea``, ``check_surface`` and ``binMEF`` (with its own ``is_per``, see :doc:`/basics/data`) measure each element in the minimum image of the periodic directions; other tools that measure elements of the MEF need to do the same.
 
-``check_surface`` guards against such defects at run time: marching squares and cubes cut one cell, so no element edge of a correct surface is longer than a cell diagonal. A longer edge is reported on stderr with its endpoints, as the surface and its measure are then unreliable.
+``check_surface`` guards against such defects at run time: marching squares and cubes cut one cell, so no element edge of a correct surface is longer than a level-0 cell diagonal (elements on coarse levels and at coarse-fine interfaces span coarse cells). A longer edge is reported on stderr with its endpoints, as the surface and its measure are then unreliable.
 
 Signed distance function
 ########################

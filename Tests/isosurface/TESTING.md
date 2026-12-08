@@ -44,7 +44,7 @@ finest cell diagonals.
 | per_amr_2d | `gen_per_amr_2d.inp` | As per_2d, two levels |
 | per_3d | `gen_per_3d.inp` | `0.5 L_ref` (MEF and `computeArea`); nodes inside the domain; no long edge |
 | per_amr_3d | `gen_per_amr_3d.inp` | As per_3d, two levels |
-| surface check | all of the above | `isosurface` reports no element edge longer than 1.5 cell diagonals |
+| surface check | all of the above | `isosurface` reports no element edge longer than 1.5 level-0 cell diagonals |
 | binMEF | per_2d, per_amr_2d, per_3d, per_amr_3d | `binMEF` with `is_per`, 7 x 5 bins in `x`, `y`: total and sum of bins equal the measure |
 | MPI | per_2d, per_amr_2d, per_3d, per_amr_3d | 1 to 4 ranks: measure, `computeArea`, and the element and node counts of the serial run |
 | distance | per_3d | `build_distance_function`: next to the surface, also across the periodic faces, `|distance|` is at most a cell diagonal (`check_sdf.py`) |

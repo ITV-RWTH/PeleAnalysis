@@ -542,6 +542,7 @@ main(int argc, char* argv[])
     int nPts = 4;
     int nElts = 2;
     int nComp = 3;
+    int MYLEN = 3;
     nodeVec.resize(nPts);
     nodeVec[0] = {-.1, -.1, 0};
     nodeVec[1] = {1.1, -.1, 0};

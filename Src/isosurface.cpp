@@ -1377,7 +1377,7 @@ main(int argc, char* argv[])
       pp.query("dmax", dmax);
       Print() << "dmax: " << dmax << std::endl;
       for (int lev = 0; lev < Nlev; ++lev) {
-        Real dxL = pf.probSize()[lev] / pf.probDomain(lev).length(0);
+        Real dxL = pf.probSize()[0] / pf.probDomain(lev).length(0);
         nGrow[lev] = int(dmax * (1.0000001) / dxL);
       }
     } else {
@@ -1993,18 +1993,18 @@ main(int argc, char* argv[])
       };
 
       // Surface check: marching squares/cubes cuts one cell, so no element
-      // edge can be longer than the finest cell diagonal. A longer edge is a
-      // defect (e.g. a node misplaced across a periodic boundary) that would
-      // silently corrupt the measure. Edges are measured in the minimum image,
-      // since nodes on a periodic seam are wrapped into the domain.
+      // edge can be longer than a level-0 cell diagonal (elements on coarse
+      // levels and at coarse-fine interfaces span coarse cells). A longer edge
+      // is a defect (e.g. a node misplaced across a periodic boundary) that
+      // would silently corrupt the measure. Edges are measured in the minimum
+      // image, since nodes on a periodic seam are wrapped into the domain.
       bool check_surface = true;
       pp.query("check_surface", check_surface);
       if (check_surface && !sortedNodes.empty()) {
         Real cellDiag = 0;
         for (int d = 0; d < AMREX_SPACEDIM; ++d) {
-          const Real dxf =
-            pf.probSize()[d] / pf.probDomain(finestLevel).length(d);
-          cellDiag += dxf * dxf;
+          const Real dx0 = pf.probSize()[d] / pf.probDomain(0).length(d);
+          cellDiag += dx0 * dx0;
         }
         cellDiag = std::sqrt(cellDiag);
         Real edge_length_tol = 1.5;
@@ -2043,7 +2043,7 @@ main(int argc, char* argv[])
         if (nBadEdges > 0) {
           std::cerr << "WARNING: surface check: " << nBadEdges
                     << " element edge(s) exceed " << edge_length_tol
-                    << " x the finest cell diagonal (" << cellDiag << ").\n"
+                    << " x the level-0 cell diagonal (" << cellDiag << ").\n"
                     << "  Longest is " << worstEdge << " ("
                     << worstEdge / cellDiag << " cell diagonals), from (";
           for (int d = 0; d < AMREX_SPACEDIM; ++d) {
