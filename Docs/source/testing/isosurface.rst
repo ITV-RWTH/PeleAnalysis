@@ -51,3 +51,19 @@ Test matrix
    * - per_amr_3d
      - As per_3d on two levels
      - As per_3d
+   * - surface check
+     - Run-time ``check_surface`` of isosurface, all cases above
+     - No element edge longer than 1.5 cell diagonals reported
+   * - binMEF
+     - ``binMEF`` with ``is_per`` on per_2d, per_amr_2d, per_3d, per_amr_3d,
+       7 x 5 bins in :math:`x, y`
+     - Total and sum of bins equal the measure, to :math:`10^{-9}`
+   * - MPI
+     - per_2d, per_amr_2d, per_3d, per_amr_3d on 1 to 4 ranks (skipped without
+       ``mpicxx`` or ``mpirun``)
+     - Measure and ``computeArea`` as above; element and node counts equal to
+       the serial run
+   * - distance
+     - ``build_distance_function`` on per_3d
+     - Next to the surface, also across the periodic faces,
+       :math:`|d|` is at most a cell diagonal (``check_sdf.py``, needs numpy)

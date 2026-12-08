@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run_tests.sh — compile and run the isosurface tests (2D and 3D, serial)
+# run_tests.sh — compile and run the isosurface tests (2D and 3D, serial and MPI)
 #
 # Usage:  ./run_tests.sh [--no-compile]
 #
@@ -9,7 +9,9 @@
 # reference taken without periodicity, see TESTING.md.  All test artefacts are
 # written to Tests/isosurface/testrun/ so the source tree stays clean.  Python 3
 # is required (check_mef.py).  ISO2D and ISO3D may be set to test other
-# isosurface executables.
+# isosurface executables.  The MPI phase is skipped when mpicxx or mpirun is
+# missing; MPIRUN may be set to another launcher (default: mpirun, with
+# --oversubscribe for Open MPI).
 
 set -euo pipefail
 
@@ -121,6 +123,16 @@ if $COMPILE; then
         EBASE=isosurface DIM=2 USE_MPI=FALSE
     build_tool "isosurface 3D" build_iso3d.log \
         EBASE=isosurface DIM=3 USE_MPI=FALSE
+    build_tool "binMEF 2D" build_binMEF2d.log \
+        EBASE=binMEF DIM=2 USE_MPI=FALSE
+    build_tool "binMEF 3D" build_binMEF3d.log \
+        EBASE=binMEF DIM=3 USE_MPI=FALSE
+    if command -v mpicxx > /dev/null && command -v mpirun > /dev/null; then
+        build_tool "isosurface 2D (MPI)" build_iso2d_mpi.log \
+            EBASE=isosurface DIM=2 USE_MPI=TRUE
+        build_tool "isosurface 3D (MPI)" build_iso3d_mpi.log \
+            EBASE=isosurface DIM=3 USE_MPI=TRUE
+    fi
 else
     skip "Build skipped (--no-compile)"
 fi
@@ -129,11 +141,17 @@ GEN2D=$(find_exe "generateTestPlt2d.gnu.ex")
 GEN3D=$(find_exe "generateTestPlt3d.gnu.ex")
 ISO2D=${ISO2D:-$(find_exe "isosurface2d.gnu.ex")}
 ISO3D=${ISO3D:-$(find_exe "isosurface3d.gnu.ex")}
+BIN2D=$(find_exe "binMEF2d.gnu.ex")
+BIN3D=$(find_exe "binMEF3d.gnu.ex")
+ISO2D_MPI=$(find_exe "isosurface2d.gnu.MPI.ex")
+ISO3D_MPI=$(find_exe "isosurface3d.gnu.MPI.ex")
 
 check_file "generateTestPlt 2D" "$GEN2D"
 check_file "generateTestPlt 3D" "$GEN3D"
 check_file "isosurface 2D"      "$ISO2D"
 check_file "isosurface 3D"      "$ISO3D"
+check_file "binMEF 2D"          "$BIN2D"
+check_file "binMEF 3D"          "$BIN3D"
 
 # ---------------------------------------------------------------------------
 # Phase 2 — Test plotfiles
@@ -192,6 +210,134 @@ for name in per_3d per_amr_3d; do
         --lo 0 0 0 --hi 1 1 0.25 --periodic 1 1 1
     area_ok "$name: computeArea" "$name.log" "$EXTRUDED" 1e-8
 done
+
+# ---------------------------------------------------------------------------
+# Phase 6 — Run-time surface check
+# ---------------------------------------------------------------------------
+section "Phase 6: isosurface surface check (edge lengths)"
+
+# isosurface warns on stderr when an element edge is longer than a cell
+for name in ref_2d per_2d per_amr_2d per_3d per_amr_3d; do
+    if [[ ! -f "$name.log" ]]; then
+        fail "$name: no isosurface log"
+    elif grep -q "WARNING: surface check" "$name.log"; then
+        fail "$name: $(grep -A1 'WARNING: surface check' "$name.log" | tr '\n' ' ')"
+    else
+        pass "$name: no over-long element edges reported"
+    fi
+done
+
+# ---------------------------------------------------------------------------
+# Phase 7 — binMEF on periodic surfaces
+# ---------------------------------------------------------------------------
+section "Phase 7: binMEF on periodic iso lines and surfaces"
+
+# binmef_ok <desc> <log> <expected> <rtol>: binMEF prints
+#   "Total <measure> of this surface: <total> (sum of bins: <sum>)"
+# Both must match: the total measures every element in the minimum image, the
+# sum checks that the pieces cut at bin and periodic boundaries add up.
+binmef_ok() {
+    local desc="$1" log="$2" exp="$3" rtol="$4" tot sum
+    tot=$(sed -n 's/^Total [a-z]* of this surface: \([^ ]*\) .*/\1/p' "$log")
+    sum=$(sed -n 's/.*(sum of bins: \([^)]*\)).*/\1/p' "$log")
+    if [[ -n "$tot" && -n "$sum" ]] && awk -v a="$tot" -v b="$sum" -v e="$exp" -v t="$rtol" \
+        'BEGIN { d = (a - e) / e; f = (b - e) / e; if (d < 0) d = -d; if (f < 0) f = -f;
+                 exit !(d <= t && f <= t) }'; then
+        pass "$desc  (total = $tot, sum of bins = $sum)"
+    else
+        fail "$desc — total = ${tot:-missing}, sum of bins = ${sum:-missing}, expected $exp"
+    fi
+}
+
+# 7 and 5 bins do not line up with the cells, so elements are cut at bin
+# boundaries as well as at the periodic seam
+for name in per_2d per_amr_2d; do
+    "$BIN2D" infile="$name.mef" binComps="0 1" binMin="0 0" binMax="1 1" nBins="7 5" \
+        is_per="1 1" prob_lo="0 0" prob_hi="1 1" > "binMEF_$name.log" 2>&1 \
+        || fail "binMEF on $name.mef failed"
+    binmef_ok "$name: binned length is 2 L_ref" "binMEF_$name.log" "$TWO_L" 1e-9
+done
+for name in per_3d per_amr_3d; do
+    "$BIN3D" infile="$name.mef" binComps="0 1" binMin="0 0" binMax="1 1" nBins="7 5" \
+        is_per="1 1 1" prob_lo="0 0 0" prob_hi="1 1 0.25" > "binMEF_$name.log" 2>&1 \
+        || fail "binMEF on $name.mef failed"
+    binmef_ok "$name: binned area is 2 L_ref times 0.25" "binMEF_$name.log" "$EXTRUDED" 1e-9
+done
+
+# ---------------------------------------------------------------------------
+# Phase 8 — MPI: the surface must not depend on the number of ranks
+# ---------------------------------------------------------------------------
+section "Phase 8: isosurface with MPI (1-4 ranks)"
+
+# counts_of <mef> <check_mef.py domain args...>: "elements = N, nodes = M"
+counts_of() {
+    local mef="$1"; shift
+    $CHECK "$mef" "$@" --dx "$DX" | sed -n 's/^\(elements = [0-9]*, nodes = [0-9]*\).*/\1/p'
+}
+
+MPIRUN=${MPIRUN:-mpirun}
+if ! command -v "${MPIRUN%% *}" > /dev/null; then
+    skip "MPI phase: $MPIRUN not found"
+elif [[ -z "$ISO2D_MPI" || -z "$ISO3D_MPI" ]]; then
+    skip "MPI phase: MPI isosurface executables not built"
+else
+    MPI_FLAGS=""
+    if $MPIRUN --version 2>&1 | grep -q "Open MPI"; then
+        MPI_FLAGS="--oversubscribe"
+    fi
+    for name in per_2d per_amr_2d per_3d per_amr_3d; do
+        if [[ "$name" == *_2d ]]; then
+            exe="$ISO2D_MPI"; exp="$TWO_L"; per="1 1"
+            dom=(--lo 0 0 --hi 1 1 --periodic 1 1)
+        else
+            exe="$ISO3D_MPI"; exp="$EXTRUDED"; per="1 1 1"
+            dom=(--lo 0 0 0 --hi 1 1 0.25 --periodic 1 1 1)
+        fi
+        serial=$(counts_of "$name.mef" "${dom[@]}")
+        for np in 1 2 3 4; do
+            base="${name}_np$np"
+            # shellcheck disable=SC2086
+            if ! $MPIRUN $MPI_FLAGS -np "$np" "$exe" infile="plt_iso_$name" \
+                isoCompName=c isoVal=0.5 computeArea=1 writeSurf=1 surfFormat=MEF \
+                outfile_base="$base" is_per="$per" > "$base.log" 2>&1; then
+                fail "$name, $np rank(s): isosurface failed — see testrun/$base.log"
+                continue
+            fi
+            measure_ok "$name, $np rank(s): measure" "$base.mef" "$exp" 1e-9 "${dom[@]}"
+            area_ok "$name, $np rank(s): computeArea" "$base.log" "$exp" 1e-8
+            counts=$(counts_of "$base.mef" "${dom[@]}")
+            if [[ -n "$serial" && "$counts" == "$serial" ]]; then
+                pass "$name, $np rank(s): same elements and nodes as serial ($counts)"
+            else
+                fail "$name, $np rank(s): ${counts:-no counts}, serial: ${serial:-no counts}"
+            fi
+        done
+    done
+fi
+
+# ---------------------------------------------------------------------------
+# Phase 9 — Distance function across periodic boundaries
+# ---------------------------------------------------------------------------
+section "Phase 9: distance function (build_distance_function, 3D)"
+
+# Next to the surface |distance| is at most a cell diagonal, also at the
+# periodic faces (needs numpy)
+CELL_DIAG=$(awk -v dx="$DX" 'BEGIN { printf "%.17g", 1.0001 * sqrt(3) * dx }')
+if ! python3 -c "import numpy" 2> /dev/null; then
+    skip "distance function: numpy not available"
+else
+    if "$ISO3D" infile=plt_iso_per_3d isoCompName=c isoVal=0.5 is_per="1 1 1" \
+        build_distance_function=1 dmax=0.1 writeSurf=0 \
+        distance.outfile=sdf_per_3d > sdf_per_3d.log 2>&1; then
+        if out=$(python3 "$SCRIPT_DIR/check_sdf.py" sdf_per_3d --tol "$CELL_DIAG"); then
+            pass "per_3d: distance next to the surface  ($out)"
+        else
+            fail "per_3d: distance next to the surface — $out"
+        fi
+    else
+        fail "per_3d: isosurface with build_distance_function failed — see testrun/sdf_per_3d.log"
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # Summary

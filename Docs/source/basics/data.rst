@@ -280,3 +280,13 @@ their naturally sparse format.  We haven't yet developed a
 standardized way to communicate all these details, so the process can
 be tedious, but it is unavoidable.
 
+``binMEF`` bins triangles (area) of a 3D surface and segments (arc length) of a
+2D contour; build it with the ``DIM`` of the isosurface run that wrote the MEF,
+it aborts otherwise. On a periodic domain isosurface wraps every node into the
+domain, so elements on a periodic seam have nodes on both sides of it. Set
+``is_per`` together with ``prob_lo`` and ``prob_hi`` (the domain of the
+plotfile) for ``binMEF`` to measure such elements in the minimum image; when a
+periodic coordinate is binned, the part of an element beyond the domain is
+binned through its periodic image, which requires the bins of that coordinate to
+lie within the domain.
+

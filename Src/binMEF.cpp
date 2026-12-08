@@ -73,6 +73,24 @@ triangleArea(
                      2));
 }
 
+// Length of a 2-node element. The 2D counterpart of triangleArea: for a contour
+// written by isosurface in 2D, elements are segments and the measure that
+// partitions among bins is arc length rather than area.
+//
+// Uses the leading AMREX_SPACEDIM components as the coordinates, which is how
+// isosurface lays out a MEF node ("X Y [Z] <fields...>"). triangleArea above
+// hard-codes components 0,1,2, so it must not be used on a 2D MEF: component 2
+// there is the first interpolated field, not z.
+static Real
+segmentLength(const vector<Real>& p0, const vector<Real>& p1)
+{
+  Real sumSq = 0;
+  for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+    sumSq += (p1[d] - p0[d]) * (p1[d] - p0[d]);
+  }
+  return std::sqrt(sumSq);
+}
+
 static void
 orderNodes(
   vector<Real>& A,
@@ -107,6 +125,54 @@ orderNodes(
     Abin = Bbin;
     B = t;
     Bbin = tbin;
+  }
+}
+
+// Order a 2-node element so that A is in the higher bin for coordinate binID.
+// The 2D counterpart of orderNodes.
+static void
+orderNodesSegment(
+  vector<Real>& A,
+  vector<int>& Abin,
+  vector<Real>& B,
+  vector<int>& Bbin,
+  int binID)
+{
+  if (Bbin[binID] > Abin[binID]) {
+    std::swap(A, B);
+    std::swap(Abin, Bbin);
+  }
+}
+
+// Find the single point D where segment AB crosses the bin boundary below A,
+// and interpolate all node states to it. The 2D counterpart of findFG: a
+// segment straddling a boundary needs one cut point and yields two pieces.
+static void
+findD(
+  const vector<Real>& A,
+  const vector<Real>& B,
+  vector<Real>& D,
+  const vector<Real>& binLO,
+  Real binMax,
+  int abin,
+  int comp)
+{
+  // Assumes A[comp] > B[comp] (orderNodesSegment has been applied) and that A
+  // and B share a component layout.
+  Real fAB;
+  if (abin >= binLO.size()) { // A above the upper bin bound
+    fAB = (A[comp] - binMax) / (A[comp] - B[comp]);
+  } else {
+    // A is the higher node, so its bin index cannot be below the range here:
+    // B's would be lower still, getBin() floors at -1, so both would be -1 and
+    // the caller would have taken the "same bin" branch.
+    AMREX_ALWAYS_ASSERT(abin >= 0);
+    fAB = (A[comp] - binLO[abin]) / (A[comp] - B[comp]);
+  }
+  AMREX_ALWAYS_ASSERT(fAB >= 0 && fAB <= 1);
+
+  for (int i = 0; i < A.size(); ++i) {
+    D[i] = A[i] - fAB * (A[i] - B[i]);
   }
 }
 
@@ -238,7 +304,34 @@ satisfyCondition(
   return false;
 }
 
+// The 2D counterpart of satisfyCondition: keep a segment only if BOTH its
+// nodes satisfy the condition.
+static bool
+satisfyConditionSegment(
+  const vector<Real>& A,
+  const vector<Real>& B,
+  int condComp,
+  Real condVal,
+  int condSgn)
+{
+  if (condSgn > 0) {
+    return A[condComp] > condVal && B[condComp] > condVal;
+  }
+  if (condSgn < 0) {
+    return A[condComp] < condVal && B[condComp] < condVal;
+  }
+  return A[condComp] == condVal && B[condComp] == condVal;
+}
+
 static long NmyTriangles = 0;
+static long NmySegments = 0;
+
+// Elements this rank actually binned: triangles in 3D, segments in 2D.
+static long
+NmyElements()
+{
+  return NmyTriangles + NmySegments;
+}
 
 static void
 processTriangle(
@@ -349,6 +442,85 @@ processTriangle(
   }
 }
 
+// Distribute a 2-node element's arc length into bins, clipping it at every bin
+// boundary. The 2D counterpart of processTriangle, with the same recursion over
+// the binning coordinates via binID. A segment straddling a boundary is cut at
+// one point D into AD, which lies in A's bin, and DB, which is re-processed at
+// the same binID with its bin index decremented, so a segment spanning many
+// bins is clipped until each piece lies in one bin.
+static void
+processSegment(
+  const vector<Real>& Ai,
+  const vector<int>& AbinI,
+  const vector<Real>& Bi,
+  const vector<int>& BbinI,
+  map<vector<int>, Real>& bins,
+  const vector<vector<Real>>& binLO,
+  const vector<Real>& binMax,
+  Real lengthEps,
+  const vector<int>& binComps,
+  int condComp,
+  Real condVal,
+  int condSgn,
+  bool condApply,
+  int binID = 0)
+{
+  const Real length = segmentLength(Ai, Bi);
+
+  if (length < lengthEps) {
+    return;
+  }
+
+  if (binID >= AbinI.size()) {
+    bool in_range = true;
+    for (int i = 0; i < AbinI.size(); ++i)
+      if (AbinI[i] < 0 || AbinI[i] >= binLO[i].size())
+        in_range = false;
+
+    if (in_range) {
+      NmySegments++;
+      if (
+        !(condApply) ||
+        satisfyConditionSegment(Ai, Bi, condComp, condVal, condSgn)) {
+        bins[AbinI] += length;
+      } else {
+        areaOutsideCondition += length;
+      }
+    }
+    return;
+  } else if (AbinI[binID] == BbinI[binID]) {
+    processSegment(
+      Ai, AbinI, Bi, BbinI, bins, binLO, binMax, lengthEps, binComps, condComp,
+      condVal, condSgn, condApply, binID + 1);
+  } else {
+    vector<int> Abin = AbinI;
+    vector<int> Bbin = BbinI;
+    vector<Real> A = Ai;
+    vector<Real> B = Bi;
+    orderNodesSegment(A, Abin, B, Bbin, binID);
+
+    vector<Real> D(A.size());
+    findD(A, B, D, binLO[binID], binMax[binID], Abin[binID], binComps[binID]);
+    vector<int> Dbin = getBin(D, binComps, binLO, binMax);
+    for (int i = 0; i <= binID; ++i) {
+      Dbin[i] = Abin[i];
+    }
+
+    // A-side piece: wholly inside A's bin for this coordinate
+    processSegment(
+      A, Abin, D, Dbin, bins, binLO, binMax, lengthEps, binComps, condComp,
+      condVal, condSgn, condApply, binID + 1);
+
+    // Far-side piece: D sits on the boundary, so getBin would put it back in
+    // A's bin. Decrement it and re-process at this binID, in case D..B crosses
+    // further boundaries.
+    Dbin[binID] = Abin[binID] - 1;
+    processSegment(
+      D, Dbin, B, Bbin, bins, binLO, binMax, lengthEps, binComps, condComp,
+      condVal, condSgn, condApply, binID);
+  }
+}
+
 int
 main(int argc, char* argv[])
 {
@@ -394,6 +566,22 @@ main(int argc, char* argv[])
     int MYLEN;
     ifs >> nElts;
     ifs >> MYLEN;
+
+    // 2 nodes per element is a 2D contour (arc length), 3 is a 3D surface
+    // (area). isosurface writes nodesPerElt = AMREX_SPACEDIM, so a mismatch
+    // means the MEF was produced by a build of a different dimensionality, and
+    // the coordinate columns would be miscounted silently.
+    if (MYLEN != 2 && MYLEN != 3) {
+      Abort(
+        "binMEF supports 2 nodes per element (2D contours) or 3 (3D surfaces)");
+    }
+    if (MYLEN != AMREX_SPACEDIM) {
+      Abort(
+        "This MEF has " + std::to_string(MYLEN) +
+        " nodes per element but binMEF was built for DIM=" +
+        std::to_string(AMREX_SPACEDIM) +
+        ". Rebuild with DIM=" + std::to_string(MYLEN) + ".");
+    }
     if (ParallelDescriptor::IOProcessor())
       cerr << "...finished reading data header" << endl;
 
@@ -436,7 +624,7 @@ main(int argc, char* argv[])
 
     vector<int> binComps;
     int nc;
-    if (nc = pp.countval("binComps")) {
+    if ((nc = pp.countval("binComps"))) {
       binComps.resize(nc);
       pp.getarr("binComps", binComps, 0, nc);
       for (int i = 0; i < nc; ++i)
@@ -516,6 +704,55 @@ main(int argc, char* argv[])
     Real areaEps = 1.e-20;
     pp.query("areaEps", areaEps);
 
+    // Periodic domain. isosurface wraps every node into the domain, so an
+    // element that crosses a periodic boundary has nodes on both sides of it.
+    // Each element is measured in the minimum image: its nodes are unwrapped
+    // relative to its first node. If a periodic coordinate is also binned, the
+    // part of the unwrapped element that lies outside the domain is binned
+    // through its periodic image, the element shifted by +-L; the parts of each
+    // copy outside the bin range are dropped, so every piece counts once as
+    // long as the bin range of that coordinate lies within the domain.
+    vector<int> is_per(AMREX_SPACEDIM, 0);
+    pp.queryarr("is_per", is_per, 0, AMREX_SPACEDIM);
+    bool anyPer = false;
+    vector<Real> perLo(AMREX_SPACEDIM, 0), perLen(AMREX_SPACEDIM, 0);
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+      anyPer = anyPer || is_per[d] != 0;
+    }
+    if (anyPer) {
+      vector<Real> plo(AMREX_SPACEDIM), phi(AMREX_SPACEDIM);
+      pp.getarr("prob_lo", plo, 0, AMREX_SPACEDIM);
+      pp.getarr("prob_hi", phi, 0, AMREX_SPACEDIM);
+      for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+        perLo[d] = plo[d];
+        perLen[d] = phi[d] - plo[d];
+        if (is_per[d] && perLen[d] <= 0) {
+          Abort("binMEF: prob_hi must exceed prob_lo in periodic directions");
+        }
+      }
+      for (int j = 0; j < nc; ++j) {
+        const int d = binComps[j];
+        if (d < AMREX_SPACEDIM && is_per[d]) {
+          const Real tol = 1.e-10 * perLen[d];
+          if (
+            binMin[j] < perLo[d] - tol ||
+            binMax[j] > perLo[d] + perLen[d] + tol) {
+            Abort(
+              "binMEF: the bins of periodic coordinate " + std::to_string(d) +
+              " must lie within [prob_lo, prob_hi], or periodic images would "
+              "be counted twice");
+          }
+        }
+      }
+    }
+    // Periodic coordinates that are binned, whose images must be processed
+    vector<int> perBinned;
+    for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+      if (is_per[d] && std::count(binComps.begin(), binComps.end(), d) > 0) {
+        perBinned.push_back(d);
+      }
+    }
+
     //
     // Let each CPU process a non-intersecting group of the triangles.
     //
@@ -533,19 +770,76 @@ main(int argc, char* argv[])
     for (int i = 0; i < nElts; ++i, ++idx) {
       if (idx >= lo && idx <= hi) {
         const vector<int>& E = eltVec[i];
-        const vector<Real>& A = nodeVec[E[0] - 1];
-        const vector<Real>& B = nodeVec[E[1] - 1];
-        const vector<Real>& C = nodeVec[E[2] - 1];
 
-        vector<int> Abin = getBin(A, binComps, binLO, binMax);
-        vector<int> Bbin = getBin(B, binComps, binLO, binMax);
-        vector<int> Cbin = getBin(C, binComps, binLO, binMax);
+        // Nodes in the minimum image of the first node
+        vector<vector<Real>> P(MYLEN);
+        for (int n = 0; n < MYLEN; ++n) {
+          P[n] = nodeVec[E[n] - 1];
+          for (int d = 0; d < AMREX_SPACEDIM && n > 0; ++d) {
+            if (is_per[d]) {
+              const Real sep = P[n][d] - P[0][d];
+              if (sep > 0.5 * perLen[d]) {
+                P[n][d] -= perLen[d];
+              } else if (sep < -0.5 * perLen[d]) {
+                P[n][d] += perLen[d];
+              }
+            }
+          }
+        }
 
-        area += triangleArea(A, B, C);
+        if (MYLEN == 2) {
+          area += segmentLength(P[0], P[1]);
+        } else {
+          area += triangleArea(P[0], P[1], P[2]);
+        }
 
-        processTriangle(
-          A, Abin, B, Bbin, C, Cbin, bins, binLO, binMax, areaEps, binComps,
-          condComp, condVal, condSgn, condApply);
+        // Shifts to process in each binned periodic coordinate: the element
+        // itself, plus the image that brings any part outside the domain in
+        vector<vector<Real>> shifts(perBinned.size());
+        for (int k = 0; k < perBinned.size(); ++k) {
+          const int d = perBinned[k];
+          Real lo = P[0][d], hi = P[0][d];
+          for (int n = 1; n < MYLEN; ++n) {
+            lo = std::min(lo, P[n][d]);
+            hi = std::max(hi, P[n][d]);
+          }
+          shifts[k].push_back(0);
+          if (lo < perLo[d]) {
+            shifts[k].push_back(perLen[d]);
+          }
+          if (hi > perLo[d] + perLen[d]) {
+            shifts[k].push_back(-perLen[d]);
+          }
+        }
+        size_t nCopies = 1;
+        for (const auto& s : shifts) {
+          nCopies *= s.size();
+        }
+
+        for (size_t c = 0; c < nCopies; ++c) {
+          vector<vector<Real>> Q = P;
+          size_t rem = c;
+          for (int k = 0; k < perBinned.size(); ++k) {
+            const Real sh = shifts[k][rem % shifts[k].size()];
+            rem /= shifts[k].size();
+            for (int n = 0; n < MYLEN; ++n) {
+              Q[n][perBinned[k]] += sh;
+            }
+          }
+
+          vector<int> Abin = getBin(Q[0], binComps, binLO, binMax);
+          vector<int> Bbin = getBin(Q[1], binComps, binLO, binMax);
+          if (MYLEN == 2) {
+            processSegment(
+              Q[0], Abin, Q[1], Bbin, bins, binLO, binMax, areaEps, binComps,
+              condComp, condVal, condSgn, condApply);
+          } else {
+            vector<int> Cbin = getBin(Q[2], binComps, binLO, binMax);
+            processTriangle(
+              Q[0], Abin, Q[1], Bbin, Q[2], Cbin, bins, binLO, binMax, areaEps,
+              binComps, condComp, condVal, condSgn, condApply);
+          }
+        }
       }
     }
     //
@@ -670,10 +964,17 @@ main(int argc, char* argv[])
         }
       }
 
-      cerr << "Total area of this surface: " << area
+      // "area" for a 3D surface, "length" for a 2D contour
+#if AMREX_SPACEDIM == 2
+      const char* measureLabel = "length";
+#else
+      const char* measureLabel = "area";
+#endif
+      cerr << "Total " << measureLabel << " of this surface: " << area
            << " (sum of bins: " << binSum << ")" << endl;
       if (condApply)
-        cerr << "   area outside condition: " << areaOutsideCondition
+        cerr << "   " << measureLabel
+             << " outside condition: " << areaOutsideCondition
              << " (total: " << areaOutsideCondition + binSum << ")" << endl;
     }
 
@@ -683,15 +984,16 @@ main(int argc, char* argv[])
 
       for (int i = 0; i < ParallelDescriptor::NProcs(); ++i) {
         if (i == ParallelDescriptor::MyProc())
-          std::cerr << "    " << i << ": " << NmyTriangles << std::endl;
+          std::cerr << "    " << i << ": " << NmyElements() << std::endl;
 
         ParallelDescriptor::Barrier();
       }
 
       ParallelDescriptor::ReduceLongSum(NmyTriangles);
+      ParallelDescriptor::ReduceLongSum(NmySegments);
 
       if (ParallelDescriptor::IOProcessor())
-        std::cerr << "  Total: " << NmyTriangles << std::endl;
+        std::cerr << "  Total: " << NmyElements() << std::endl;
     }
   }
   Finalize();
