@@ -1,0 +1,22 @@
+# Example input file for enstrophy
+
+#------------------- IO CONTROL -----------------------------------------------------------
+infile = plt00000                          # Plotfile(s); several can be given: plt00000 plt00010
+#outfile = plt00000_enstrophy              # DEF: <infile>_enstrophy; output plotfile, the integrals
+                                           # go to <outfile>.dat. Only for a single infile.
+finestLevel = 2                            # DEF: finest level of plotfile; finest level to use
+n_files = 64                               # DEF: AMReX default; max number of plotfile data
+                                           # files written (VisMF), clamped to the MPI rank count
+#verbose = 1                               # Verbose plotfile reading if present
+
+#------------------- Operation control ----------------------------------------------------
+half = 1                                   # [0, 1], DEF: 1; 1: 0.5*|omega|^2, 0: |omega|^2
+useMagVort = 1                             # [0, 1], DEF: 1; use mag_vort if it is in the plotfile,
+                                           # 0: always use the velocity gradients
+writeVort = 0                              # [0, 1], DEF: 0; also write the vorticity components
+                                           # (always uses the velocity gradients)
+favre = 0                                  # [0, 1], DEF: 0; also compute density-weighted integrals
+
+#---------- Only relevant for the velocity gradients -------------------------
+is_per = 1 1 0                             # DEF: 0 0 0; Periodicity (0: non-periodic, 1: periodic)
+sym_dir = 0 0 0                            # DEF: 0 0 0; Symmetry (0: non-symmetric, 1: symmetric)
