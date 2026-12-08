@@ -1,4 +1,5 @@
 #include <string>
+#include <array>
 #include <iostream>
 
 // General AMReX Utils
@@ -176,6 +177,25 @@ main(int argc, char* argv[])
     Vector<int> sym_dir(AMREX_SPACEDIM, 0);
     pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
 
+    // At a symmetry plane a scalar and the velocity components parallel to it
+    // have a zero gradient (even, Neumann); the velocity or momentum component
+    // normal to it is mirrored with a sign change (odd, zero at the plane,
+    // reflect_odd). The component is recognised by name only; any variable not
+    // in the list below is treated as even.
+    int oddDir = -1;
+    const std::array<std::array<std::string, 5>, 3> vecNames = {{
+      {"x_velocity", "xvel", "x_vel", "xmom", "x_momentum"},
+      {"y_velocity", "yvel", "y_vel", "ymom", "y_momentum"},
+      {"z_velocity", "zvel", "z_vel", "zmom", "z_momentum"},
+    }};
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      for (const auto& name : vecNames[idim]) {
+        if (gradVar == name) {
+          oddDir = idim;
+        }
+      }
+    }
+
     // Periodicity has no safe default: it must match the simulation
     Vector<int> is_per(AMREX_SPACEDIM, 0);
     pp.getarr("is_per", is_per, 0, AMREX_SPACEDIM);
@@ -185,6 +205,22 @@ main(int argc, char* argv[])
         Print() << is_per[idim] << " ";
       }
       Print() << "\n";
+    }
+
+    // Always report how gradVar is treated at the symmetry planes, since the
+    // choice is made from its name only
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      if (sym_dir[idim] == 1 && is_per[idim] == 0) {
+        const char dirName = "xyz"[idim];
+        if (idim == oddDir) {
+          Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
+                  << " is treated as ODD (sign change at the plane, zero "
+                     "there)\n";
+        } else {
+          Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
+                  << " is treated as EVEN (zero gradient at the plane)\n";
+        }
+      }
     }
 
     int coord = 0;
@@ -258,7 +294,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1) {
+        if (sym_dir[idim] == 1 && idim == oddDir) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
@@ -316,7 +352,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1) {
+        if (sym_dir[idim] == 1 && idim == oddDir) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;

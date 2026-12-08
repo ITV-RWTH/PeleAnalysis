@@ -59,6 +59,11 @@ wrote into the plotfile.
        operators; results are only computed where ``volFrac > 0``.
      - yes
      - no
+   * - :doc:`../modelSpecific/plotDisplacementSpeed`
+     - All gradients and flux divergences use EB-aware operators; the
+       displacement speed is only written where ``volFrac > 0``.
+     - yes
+     - no
    * - :doc:`../analysis/integral`
      - Every integrand is weighted by the cell volume fraction, so cut cells
        contribute their partial volume/area/length.
@@ -149,6 +154,10 @@ been run on a GPU as part of this review.
    * - ``curvature``
      - Runs on GPU
      - As ``grad``.
+   * - ``plotDisplacementSpeed``
+     - Runs on GPU
+     - Transport and chemistry are evaluated inside ``ParallelFor`` kernels
+       with the PelePhysics device functions.
    * - ``integral``
      - Runs on GPU
      - Coarse cells covered by a finer level are masked on the device; the
