@@ -153,8 +153,7 @@ been run on a GPU as part of this review.
        ``ParallelFor`` kernels.
    * - ``curvature``
      - Runs on GPU
-     - As ``grad``. The file min/max reduction synchronises once per box, which
-       is correct but slow.
+     - As ``grad``.
    * - ``plotDisplacementSpeed``
      - Runs on GPU
      - Transport and chemistry are evaluated inside ``ParallelFor`` kernels
