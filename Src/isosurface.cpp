@@ -1,11 +1,3 @@
-// Parallel backends marked "No" for this tool in the parallel-support table
-// (Docs/source/index.rst): it does not compile, crashes or gives wrong
-// results with them, so such builds are refused at compile time.
-#if defined(AMREX_USE_MPI)
-#error \
-  "isosurface does not support MPI builds (see the parallel-support table in Docs/source/index.rst). Build with USE_MPI=FALSE."
-#endif
-
 #include <string>
 #include <iostream>
 #include <set>
@@ -267,21 +259,76 @@ Triangle::my_area()
 typedef list<Triangle> TriList;
 
 /*
+  Periodic directions of the domain. The coordinates in periodic ghost cells
+  are those of their periodic images, so an edge across a periodic boundary
+  joins two cell centres about one domain length apart. Node positions are
+  therefore interpolated towards the periodic image of the far vertex that is
+  closest to the near one (VI_doIt), and wrapped into the domain when they are
+  merged into the surface.
+*/
+struct PeriodicDomain
+{
+  bool is_per[AMREX_SPACEDIM] = {AMREX_D_DECL(false, false, false)};
+  Real lo[AMREX_SPACEDIM] = {AMREX_D_DECL(0.0, 0.0, 0.0)};
+  Real len[AMREX_SPACEDIM] = {AMREX_D_DECL(0.0, 0.0, 0.0)};
+
+  // Shift (0 or +-len) that turns the separation d into its minimum image
+  Real imageShift(Real d, int dir) const
+  {
+    if (is_per[dir] && d > 0.5 * len[dir]) {
+      return -len[dir];
+    }
+    if (is_per[dir] && d < -0.5 * len[dir]) {
+      return len[dir];
+    }
+    return 0.0;
+  }
+
+  Real minImage(Real d, int dir) const { return d + imageShift(d, dir); }
+
+  // Position x mapped into [lo, lo + len)
+  Real wrap(Real x, int dir) const
+  {
+    if (is_per[dir] && x >= lo[dir] + len[dir]) {
+      return x - len[dir];
+    }
+    if (is_per[dir] && x < lo[dir]) {
+      return x + len[dir];
+    }
+    return x;
+  }
+};
+static PeriodicDomain perDomain;
+
+/*
   Linearly interpolate the position where an isosurface cuts
-  an edge between two vertices, each with their own scalar value
+  an edge between two vertices, each with their own scalar value.
+  In periodic directions, the interpolation uses the periodic image of p2
+  closest to p1. A node that snaps to p2 keeps p2's own coordinates, so it can
+  lie a domain length away from p1; nodes are wrapped into the domain when
+  merged, and the distance function moves each vertex to the right image.
 */
 Point
-VI_doIt(Real isoVal, int isoComp, const Point& p1, const Point& p2)
+VI_doIt(Real isoVal, int isoComp, const Point& p1, const Point& p2_in)
 {
-  AMREX_ASSERT(p1.size() > isoComp && p2.size() > isoComp);
+  AMREX_ASSERT(p1.size() > isoComp && p2_in.size() > isoComp);
+
+  Point p2(p2_in);
+  for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+    p2[d] += perDomain.imageShift(p2[d] - p1[d], d);
+  }
 
   const Real valp1 = p1[isoComp];
   const Real valp2 = p2[isoComp];
 
   if (std::abs(isoVal - valp1) < epsilon_DEF)
     return p1;
+  // Snapping to p2: return its own coordinates, not its shifted image. Other
+  // edges that snap to the same cell centre return exactly these coordinates,
+  // while the image would be wrapped back as (x + len) - len, which can differ
+  // from x in the last bit, so the nodes would not merge.
   if (std::abs(isoVal - valp2) < epsilon_DEF)
-    return p2;
+    return p2_in;
   if (std::abs(valp1 - valp2) < epsilon_DEF)
     return p1;
 
@@ -310,7 +357,12 @@ VertexInterp(
     rev = vertCache.find(Edge(p2, p1));
 
     if (rev == vertCache.end()) {
-      std::pair<Edge, Point> ent(edge, VI_doIt(isoVal, isoComp, p1d, p2d));
+      // Interpolate from IV_l to IV_r: boxes sharing this edge then compute its
+      // node bit for bit the same, so that the nodes merge exactly
+      const bool fwdOrder = (p1 == edge.IV_l);
+      std::pair<Edge, Point> ent(
+        edge, fwdOrder ? VI_doIt(isoVal, isoComp, p1d, p2d)
+                       : VI_doIt(isoVal, isoComp, p2d, p1d));
       std::pair<PMapIt, bool> it = vertCache.insert(ent);
       AMREX_ASSERT(it.second);
       return it.first;
@@ -867,57 +919,27 @@ struct Node
   // Accessor to spatial coordinates
   Real operator[](int n) const { return m_vec[n]; }
 
-  // Relational operator to enable std::set
+  // Relational operator to enable std::set: exact lexicographic order of the
+  // spatial coordinates. A tolerance here would not be a strict weak ordering
+  // (equality within a tolerance is not transitive), so the set could merge or
+  // split nearby nodes depending on insertion order, i.e. on the domain
+  // decomposition. Exact comparison is sufficient because every box computes a
+  // shared node bit for bit the same (see VertexInterp).
   inline bool operator<(const Node& rhs) const
   {
-    Real sum = 0.0;
     for (int i = 0; i < AMREX_SPACEDIM; ++i) {
-      sum += (m_vec[i] - rhs[i]) * (m_vec[i] - rhs[i]);
-    }
-
-    if (myLessVerbose) {
-      std::cerr << "In LT" << std::endl;
-      std::cerr << "  lhs: " << m_vec[0] << " " << m_vec[1] << " " << m_vec[2]
-                << std::endl;
-      std::cerr << "  rhs: " << rhs[0] << " " << rhs[1] << " " << rhs[2]
-                << std::endl;
-      if (std::sqrt(sum) < epsilon_DEF) {
-        std::cerr << "under eps tol" << std::endl;
-      } else {
-        if (m_vec[0] == rhs[0]) {
-          if (m_vec[1] == rhs[1]) {
-            std::cerr << "          based on z" << std::endl;
-          } else {
-            std::cerr << "          based on y" << std::endl;
-          }
-        } else {
-          std::cerr << "          based on x" << std::endl;
-        }
+      if (m_vec[i] != rhs[i]) {
+        return m_vec[i] < rhs[i];
       }
     }
-    if (std::sqrt(sum) < epsilon_DEF)
-      return false;
-
-    if (m_vec[0] == rhs[0]) {
-      if (m_vec[1] == rhs[1]) {
-        return m_vec[2] < rhs[2];
-      } else {
-        return m_vec[1] < rhs[1];
-      }
-    } else {
-      return m_vec[0] < rhs[0];
-    }
+    return false;
   }
 
   // Data
   int m_size;
   int m_idx;
   Real* m_vec;
-
-  static bool myLessVerbose;
 };
-
-bool Node::myLessVerbose = false;
 
 // Array of node indices forming an element,
 // segment or triangle in 2D and 3D, resp.
@@ -1362,7 +1384,7 @@ main(int argc, char* argv[])
       pp.query("dmax", dmax);
       Print() << "dmax: " << dmax << std::endl;
       for (int lev = 0; lev < Nlev; ++lev) {
-        Real dxL = pf.probSize()[lev] / pf.probDomain(lev).length(0);
+        Real dxL = pf.probSize()[0] / pf.probDomain(lev).length(0);
         nGrow[lev] = int(dmax * (1.0000001) / dxL);
       }
     } else {
@@ -1387,8 +1409,22 @@ main(int argc, char* argv[])
     Print() << "Periodicity assumed for this case: ";
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
       Print() << is_per[idim] << " ";
+      perDomain.is_per[idim] = (is_per[idim] != 0);
+      perDomain.lo[idim] = pf.probLo()[idim];
+      perDomain.len[idim] = pf.probSize()[idim];
     }
     Print() << std::endl;
+    // The periodic image of an edge is told apart from the edge itself by its
+    // length (PeriodicDomain::imageShift), which needs at least 3 cells: with 2
+    // an edge across the boundary is as long as one inside the domain, and with
+    // 1 a cell is its own periodic neighbour.
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      if (perDomain.is_per[idim] && pf.probDomain(0).length(idim) < 3) {
+        Abort(
+          "isosurface: periodic direction " + std::to_string(idim) +
+          " has fewer than 3 cells on level 0; set is_per to 0 there");
+      }
+    }
 
     for (int lev = 0; lev < Nlev; ++lev) {
       pfdata[lev].resize(nComp);
@@ -1429,7 +1465,6 @@ main(int argc, char* argv[])
     for (int lev = 0; lev < Nlev; ++lev) {
 
       // Get a domain box grown in periodic dir
-      const Box& domain = geoms[lev].Domain();
       const Box& gpdomain = geoms[lev].growPeriodicDomain(nGrow[lev]);
 
       // Define data holders
@@ -1486,10 +1521,10 @@ main(int argc, char* argv[])
         });
       }
 
-      states[lev].FillBoundary(
-        0, AMREX_SPACEDIM,
-        geoms[lev].periodicity()); // After this, bad data in periodic
-                                   // directions however
+      // After this, periodic ghost cells hold the coordinates of their periodic
+      // images: VI_doIt interpolates across a periodic boundary towards the
+      // minimum image, and the nodes are wrapped into the domain when merged
+      states[lev].FillBoundary(0, AMREX_SPACEDIM, geoms[lev].periodicity());
 
       if (lev > 0) {
         Vector<BCRec> bc(AMREX_SPACEDIM);
@@ -1499,36 +1534,6 @@ main(int argc, char* argv[])
           states[lev], time, {&states[lev - 1]}, {time}, {&states[lev]}, {time},
           0, 0, AMREX_SPACEDIM, geoms[lev - 1], geoms[lev], bcFunc, 0, bcFunc,
           0, ratio, &pci, bc, 0);
-      }
-
-      // In periodic direction, manually shift the coordinate back to its
-      // original location
-      if (geoms[lev].isAnyPeriodic()) {
-        Vector<IntVect> pshifts(27);
-
-#ifdef AMREX_USE_OMP
-#pragma omp parallel if (Gpu::notInLaunchRegion())
-#endif
-        for (MFIter mfi(states[lev], TilingIfNotGPU()); mfi.isValid(); ++mfi) {
-          Box const& bx = mfi.tilebox();
-          auto& sfab = states[lev][mfi];
-          geoms[lev].periodicShift(domain, bx, pshifts);
-          for (const auto& iv : pshifts) {
-            const auto shbox = bx + iv;
-            auto pisect = domain & shbox;
-            if (pisect.ok()) {
-              pisect -= iv;
-              for (int d = 0; d < AMREX_SPACEDIM; ++d) {
-                auto L = geoms[lev].ProbLength(d);
-                if (iv[d] != 0) {
-                  sfab.plus<amrex::RunOn::Device>(
-                    (iv[d] > 0 ? -L : L), pisect, d,
-                    1); // shift the location back
-                }
-              }
-            }
-          }
-        }
       }
 
       // Use FillPatch to get properly filled ghost cells
@@ -1641,11 +1646,29 @@ main(int argc, char* argv[])
             std::vector<Vec3f> vertList;
             std::vector<Vec3ui> faceList;
 
+            // Periodic ghost cells hold the coordinates of their image inside
+            // the domain, so a vertex near a periodic boundary can lie a
+            // domain length away from this box. Move it to the periodic image
+            // closest to the position of its edge's first cell in this box's
+            // frame: the vertex lies within one cell of that cell, whether it
+            // was interpolated or snapped to either end of the edge.
+            const Real* levLo = geoms[lev].ProbLo();
+            const Real* ldx = geoms[lev].CellSize();
             std::map<PMapIt, unsigned int, PMapItCompare> ptID;
             unsigned int id = 0;
             for (PMapIt it = vertCache.begin(); it != vertCache.end(); ++it) {
               const auto& loc = it->second;
-              vertList.push_back(Vec3f(loc[0], loc[1], loc[2]));
+              Real shifted[3] = {loc[0], loc[1], loc[2]};
+              for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+                if (perDomain.is_per[d]) {
+                  const Real cellPos =
+                    levLo[d] + (it->first.IV_l[d] + 0.5) * ldx[d];
+                  shifted[d] +=
+                    perDomain.len[d] *
+                    std::round((cellPos - shifted[d]) / perDomain.len[d]);
+                }
+              }
+              vertList.push_back(Vec3f(shifted[0], shifted[1], shifted[2]));
               ptID[it] = id++;
             }
 
@@ -1736,8 +1759,12 @@ main(int argc, char* argv[])
         std::map<PMapIt, std::set<Node>::iterator, PMapItCompare> PMI_N_map;
 
         for (PMapIt it = vertCache.begin(); it != vertCache.end(); ++it) {
-          // Build a Node from the vertex
-          const Node n(it->second, nodeSet.size());
+          // Build a Node from the vertex, wrapped into the periodic domain
+          Point pos = it->second;
+          for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            pos[d] = perDomain.wrap(pos[d], d);
+          }
+          const Node n(pos, nodeSet.size());
           // Add to global list if not already contained
           std::pair<std::set<Node>::iterator, bool> nsit = nodeSet.insert(n);
           // If the node was added, store the key just added to nodeSet
@@ -1958,114 +1985,129 @@ main(int argc, char* argv[])
       const Real uniq_time = end_time_uniq - strt_time_uniq;
       Print() << "Uniquify time: " << uniq_time << '\n';
 
+      // Separation of node b from node a in the minimum image
+      const auto nodeSep = [&](int a, int b, Real* sep) {
+        const Real* pa = sortedNodes[a]->m_vec;
+        const Real* pb = sortedNodes[b]->m_vec;
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+          sep[d] = perDomain.minImage(pb[d] - pa[d], d);
+        }
+      };
+      const auto nodesInRange = [&](const Element& elt) {
+        for (int i = 0; i < elt.size(); ++i) {
+          if (elt[i] < 0 || elt[i] >= static_cast<int>(sortedNodes.size())) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      // Surface check: marching squares/cubes cuts one cell, so no element
+      // edge can be longer than a level-0 cell diagonal (elements on coarse
+      // levels and at coarse-fine interfaces span coarse cells). A longer edge
+      // is a defect (e.g. a node misplaced across a periodic boundary) that
+      // would silently corrupt the measure. Edges are measured in the minimum
+      // image, since nodes on a periodic seam are wrapped into the domain.
+      bool check_surface = true;
+      pp.query("check_surface", check_surface);
+      if (check_surface && !sortedNodes.empty()) {
+        Real cellDiag = 0;
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+          const Real dx0 = pf.probSize()[d] / pf.probDomain(0).length(d);
+          cellDiag += dx0 * dx0;
+        }
+        cellDiag = std::sqrt(cellDiag);
+        Real edge_length_tol = 1.5;
+        pp.query("edge_length_tol", edge_length_tol);
+        const Real edgeMax = edge_length_tol * cellDiag;
+
+        long nBadEdges = 0;
+        Real worstEdge = 0;
+        int worstA = 0, worstB = 0;
+        for (const auto& elt : eltSet) {
+          if (!nodesInRange(elt)) {
+            continue; // reported by the area computation
+          }
+          // 2D: the one segment. 3D: all three triangle edges.
+          const int nEdges = (nodesPerElt == 2) ? 1 : nodesPerElt;
+          for (int e = 0; e < nEdges; ++e) {
+            const int a = elt[e];
+            const int b = elt[(e + 1) % nodesPerElt];
+            Real sep[AMREX_SPACEDIM];
+            nodeSep(a, b, sep);
+            Real len2 = 0;
+            for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+              len2 += sep[d] * sep[d];
+            }
+            const Real len = std::sqrt(len2);
+            if (len > edgeMax) {
+              ++nBadEdges;
+              if (len > worstEdge) {
+                worstEdge = len;
+                worstA = a;
+                worstB = b;
+              }
+            }
+          }
+        }
+        if (nBadEdges > 0) {
+          std::cerr << "WARNING: surface check: " << nBadEdges
+                    << " element edge(s) exceed " << edge_length_tol
+                    << " x the level-0 cell diagonal (" << cellDiag << ").\n"
+                    << "  Longest is " << worstEdge << " ("
+                    << worstEdge / cellDiag << " cell diagonals), from (";
+          for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            std::cerr << sortedNodes[worstA]->m_vec[d]
+                      << (d + 1 < AMREX_SPACEDIM ? "," : "");
+          }
+          std::cerr << ") to (";
+          for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            std::cerr << sortedNodes[worstB]->m_vec[d]
+                      << (d + 1 < AMREX_SPACEDIM ? "," : "");
+          }
+          std::cerr << ").\n  No element of a correct isosurface spans more "
+                       "than one cell, so the surface and its measure are "
+                       "unreliable.\n";
+        }
+      }
+
       // Compute area of isosurface
       const Real strt_time_arout = ParallelDescriptor::second();
 
       bool computeArea = false;
       pp.query("computeArea", computeArea);
       if (computeArea) {
-        // Create a vector of periodic dims for reduced loop size
-        int is_per_sum = 0;
-        for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-          is_per_sum += is_per[idim];
-        }
-        Vector<int> is_per_dim(is_per_sum, 0);
-        int is_per_dim_ix = 0;
-        for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-          if (is_per[idim] == 1) {
-            is_per_dim[is_per_dim_ix] = idim;
-            is_per_dim_ix++;
-          }
-        }
         Real Area = 0;
+        long nSkipped = 0;
+        for (const auto& elt : eltSet) {
+          if (elt.size() != nodesPerElt) {
+            continue;
+          }
+          if (!nodesInRange(elt)) {
+            ++nSkipped;
+            continue;
+          }
+          // Edge vectors from node 0, each in the minimum image
+          Real v1[AMREX_SPACEDIM];
+          nodeSep(elt[0], elt[1], v1);
 #if AMREX_SPACEDIM == 3
-        for (std::set<Element>::const_iterator it = eltSet.begin();
-             it != eltSet.end(); ++it) {
-          const Element& elt = *it;
-          if (elt.size() == 3) {
-            if (
-              elt[0] >= sortedNodes.size() || elt[1] >= sortedNodes.size() ||
-              elt[2] >= sortedNodes.size()) {
-              std::cerr << "Accessing node past end: " << elt[0] << ", "
-                        << elt[1] << ", " << elt[2] << std::endl;
-            }
-
-            const Real* p0 = sortedNodes[elt[0]]->m_vec;
-            const Real* p1 = sortedNodes[elt[1]]->m_vec;
-            const Real* p2 = sortedNodes[elt[2]]->m_vec;
-
-            // Construction two vectores vecp0p1 (from p0 to p1) and vecp0p2
-            // (from p0 to p2) Area of triangle is 0.5 ||vecp0p1 x vecp0p2||
-
-            Vector<Real> vecp0p1(AMREX_SPACEDIM);
-            Vector<Real> vecp0p2(AMREX_SPACEDIM);
-
-            for (int i = 0; i < AMREX_SPACEDIM; ++i) {
-              vecp0p1[i] = p1[i] - p0[i];
-              vecp0p2[i] = p2[i] - p0[i];
-            }
-
-            if (geoms[0].isAnyPeriodic()) { // Only enter the loop if periodic
-              int per_dim = 0;
-              for (int i = 0; i < is_per_dim.size(); ++i) {
-                per_dim = is_per_dim[i];
-                if (vecp0p1[per_dim] > (0.5 * pf.probSize()[per_dim])) {
-                  vecp0p1[per_dim] -= pf.probSize()[per_dim];
-                } else if (vecp0p1[per_dim] < (-0.5 * pf.probSize()[per_dim])) {
-                  vecp0p1[per_dim] += pf.probSize()[per_dim];
-                }
-                if (vecp0p2[per_dim] > (0.5 * pf.probSize()[per_dim])) {
-                  vecp0p2[per_dim] -= pf.probSize()[per_dim];
-                } else if (vecp0p2[per_dim] < (-0.5 * pf.probSize()[per_dim])) {
-                  vecp0p2[per_dim] += pf.probSize()[per_dim];
-                }
-              }
-            }
-
-            Area +=
-              0.5 *
-              sqrt(
-                pow(vecp0p1[1] * vecp0p2[2] - vecp0p1[2] * vecp0p2[1], 2)
-
-                + pow(vecp0p1[2] * vecp0p2[0] - vecp0p1[0] * vecp0p2[2], 2)
-
-                + pow(vecp0p1[0] * vecp0p2[1] - vecp0p1[1] * vecp0p2[0], 2));
-          }
-        }
-#elif AMREX_SPACEDIM == 2
-        for (std::set<Element>::const_iterator it = eltSet.begin();
-             it != eltSet.end(); ++it) {
-          const Element& elt = *it;
-          if (elt.size() == 2) {
-            if (elt[0] >= sortedNodes.size() || elt[1] >= sortedNodes.size()) {
-              std::cerr << "Accessing node past end: " << elt[0] << ", "
-                        << elt[1] << std::endl;
-            }
-            const Real* p0 = sortedNodes[elt[0]]->m_vec;
-            const Real* p1 = sortedNodes[elt[1]]->m_vec;
-
-            Vector<Real> vecp0p1(AMREX_SPACEDIM);
-
-            for (int i = 0; i < AMREX_SPACEDIM; ++i) {
-              vecp0p1[i] = p1[i] - p0[i];
-            }
-
-            if (geoms[0].isAnyPeriodic()) { // Only enter the loop if periodic
-              int per_dim = 0;
-              for (int i = 0; i < is_per_dim.size(); ++i) {
-                per_dim = is_per_dim[i];
-                if (vecp0p1[per_dim] > (0.5 * pf.probSize()[per_dim])) {
-                  vecp0p1[per_dim] -= pf.probSize()[per_dim];
-                } else if (vecp0p1[per_dim] < (-0.5 * pf.probSize()[per_dim])) {
-                  vecp0p1[per_dim] += pf.probSize()[per_dim];
-                }
-              }
-            }
-
-            Area += sqrt(pow(vecp0p1[0], 2) + pow(vecp0p1[1], 2));
-          }
-        }
+          Real v2[AMREX_SPACEDIM];
+          nodeSep(elt[0], elt[2], v2);
+          // Area of the triangle is 0.5 ||v1 x v2||
+          Area += 0.5 * std::sqrt(
+                          std::pow(v1[1] * v2[2] - v1[2] * v2[1], 2) +
+                          std::pow(v1[2] * v2[0] - v1[0] * v2[2], 2) +
+                          std::pow(v1[0] * v2[1] - v1[1] * v2[0], 2));
+#else
+          Area += std::sqrt(v1[0] * v1[0] + v1[1] * v1[1]);
 #endif
+        }
+        if (nSkipped > 0) {
+          std::cerr << "WARNING: computeArea skipped " << nSkipped
+                    << " element(s) that reference a node past the end of the "
+                       "node list ("
+                    << sortedNodes.size() << " nodes)" << std::endl;
+        }
         Print() << "Total area = " << Area << '\n';
         std::string outarea_string = infile + "_" + "area";
         std::ofstream areastream(outarea_string);
@@ -2273,18 +2315,16 @@ main(int argc, char* argv[])
               const Real* p0 = sortedNodes[seg.ID_l()]->m_vec;
               const Real* p1 = sortedNodes[seg.ID_r()]->m_vec;
 
-              const Real x0 = p0[xComp];
-              const Real x1 = p1[xComp];
-              const Real y0 = p0[yComp];
-              const Real y1 = p1[yComp];
+              // Segments across a periodic boundary: take the minimum image
+              const Real dx = perDomain.minImage(p1[xComp] - p0[xComp], 0);
+              const Real dy = perDomain.minImage(p1[yComp] - p0[yComp], 1);
               const Real avgp0 = p0[pComp];
               const Real avgp1 = p1[pComp];
 
-              Real len =
-                std::sqrt(((x1 - x0) * (x1 - x0)) + (y1 - y0) * (y1 - y0));
+              Real len = std::sqrt(dx * dx + dy * dy);
               Array<Real, 2> normal = {0, 0};
               if (len > 0) {
-                normal = {(y0 - y1) / len, (x1 - x0) / len};
+                normal = {-dy / len, dx / len};
               }
               for (int i = 0; i < 2; ++i) {
                 integral[i] += normal[i] * 0.5 * (avgp0 + avgp1) * len;
