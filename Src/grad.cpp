@@ -178,15 +178,21 @@ main(int argc, char* argv[])
     pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
 
     // At a symmetry plane a scalar and the velocity components parallel to it
-    // have a zero gradient (Neumann); the velocity component normal to it is
-    // mirrored with a sign change (zero at the plane, reflect_odd). Any
-    // variable other than x/y/z_velocity is treated as a scalar.
+    // have a zero gradient (even, Neumann); the velocity or momentum component
+    // normal to it is mirrored with a sign change (odd, zero at the plane,
+    // reflect_odd). The component is recognised by name only; any variable not
+    // in the list below is treated as even.
     int oddDir = -1;
-    const std::array<std::string, 3> velNames = {
-      "x_velocity", "y_velocity", "z_velocity"};
+    const std::array<std::array<std::string, 5>, 3> vecNames = {{
+      {"x_velocity", "xvel", "x_vel", "xmom", "x_momentum"},
+      {"y_velocity", "yvel", "y_vel", "ymom", "y_momentum"},
+      {"z_velocity", "zvel", "z_vel", "zmom", "z_momentum"},
+    }};
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-      if (gradVar == velNames[idim]) {
-        oddDir = idim;
+      for (const auto& name : vecNames[idim]) {
+        if (gradVar == name) {
+          oddDir = idim;
+        }
       }
     }
 
@@ -199,6 +205,22 @@ main(int argc, char* argv[])
         Print() << is_per[idim] << " ";
       }
       Print() << "\n";
+    }
+
+    // Always report how gradVar is treated at the symmetry planes, since the
+    // choice is made from its name only
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      if (sym_dir[idim] == 1 && is_per[idim] == 0) {
+        const char dirName = "xyz"[idim];
+        if (idim == oddDir) {
+          Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
+                  << " is treated as ODD (sign change at the plane, zero "
+                     "there)\n";
+        } else {
+          Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
+                  << " is treated as EVEN (zero gradient at the plane)\n";
+        }
+      }
     }
 
     int coord = 0;
