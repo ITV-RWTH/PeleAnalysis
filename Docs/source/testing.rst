@@ -37,12 +37,24 @@ Available suites
    * - :doc:`arithmetics <testing/arithmetics>`
      - Binary field arithmetic (add, subtract, multiply, divide)
      - 15 assertions; round-trip value verification; 3D serial + MPI
+   * - :doc:`stream <testing/stream>`
+     - Stream construction and stream tube statistics
+     - Whole chain against analytic values; periodicity, vanishing field,
+       boundary interpolation, four abort paths; 2D + 3D serial + 3D MPI
+       (2 and 4 ranks)
+   * - :doc:`repackPlt <testing/repackPlt>`
+     - Rewriting plotfiles with a chosen number of data files
+     - 49 assertions; exact data comparison; batches of plotfiles; header
+       versions, 32/64 bit, verbatim copy of extra content; 3D serial + MPI
+       (2 and 4 ranks)
 
 .. toctree::
    :hidden:
 
    testing/jpdf
    testing/arithmetics
+   testing/stream
+   testing/repackPlt
 
 Adding a new suite
 ##################

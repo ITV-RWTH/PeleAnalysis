@@ -6,13 +6,18 @@
 #include <AMReX_MultiFab.H>
 #include <AMReX_DataServices.H>
 #include <AMReX_PlotFileUtil.H>
+#include <AMReX_VisMF.H>
 #include <AMReX_BCRec.H>
 #include <AMReX_Interpolater.H>
 
 #include <mechanism.H>
 #include <PelePhysics.H>
+// m2c/c2m below; on SYCL builds PelePhysics.H does not pull this in
+#include <Utilities.H>
 
 using namespace amrex;
+namespace m2c = pele::physics::utilities::mks2cgs;
+namespace c2m = pele::physics::utilities::cgs2mks;
 
 pele::physics::PeleParams<pele::physics::transport::TransParm<
   pele::physics::PhysicsType::eos_type,
@@ -79,6 +84,13 @@ main(int argc, char* argv[])
     pp.query("finestLevel", finestLevel);
     int Nlev = finestLevel + 1;
 
+    // Auxiliary variables: names copied unchanged from input to output plotfile
+    int nAuxVar = pp.countval("Aux_Variables");
+    Vector<std::string> auxVar(nAuxVar);
+    for (int ivar = 0; ivar < nAuxVar; ++ivar) {
+      pp.get("Aux_Variables", auxVar[ivar], ivar);
+    }
+
     int idYin = -1;
     int idTin = -1;
     int idRin = -1;
@@ -100,13 +112,15 @@ main(int argc, char* argv[])
     if (idYin < 0 || idTin < 0 || idRin < 0)
       Print() << "Cannot find required data in pltfile" << std::endl;
 
-    const int nCompIn = NUM_SPECIES + 2;
     const int idDout = 0;
     const int idChiout = idDout + NUM_SPECIES;
     const int idMuout = idChiout + NUM_SPECIES;
     const int idXiout = idMuout + 1;
     const int idLamout = idXiout + 1;
-    const int nCompOut = idLamout + 1;
+    const int idAuxLocal = NUM_SPECIES + 2; // aux vars start here in input
+    const int idAuxOut = idLamout + 1;      // aux vars start here in output
+    const int nCompIn = NUM_SPECIES + 2 + nAuxVar;
+    const int nCompOut = idLamout + 1 + nAuxVar;
 
     Vector<std::string> outNames(nCompOut);
     Vector<std::string> inNames(nCompIn);
@@ -127,6 +141,17 @@ main(int argc, char* argv[])
     outNames[idMuout] = "mu";
     outNames[idXiout] = "xi";
     outNames[idLamout] = "lambda";
+
+    // Auxiliary variables are read into the input MultiFab and appended,
+    // unchanged, to the output plotfile after the computed fields
+    for (int ivar = 0; ivar < nAuxVar; ++ivar) {
+      if (amrData.StateNumber(auxVar[ivar]) < 0) {
+        amrex::Abort("Unknown auxiliary variable name: " + auxVar[ivar]);
+      }
+      destFillComps[idAuxLocal + ivar] = idAuxLocal + ivar;
+      inNames[idAuxLocal + ivar] = auxVar[ivar];
+      outNames[idAuxOut + ivar] = auxVar[ivar];
+    }
 
     Vector<std::unique_ptr<MultiFab>> outdata(Nlev);
     Vector<Geometry> geoms(Nlev);
@@ -153,6 +178,13 @@ main(int argc, char* argv[])
       amrData.FillVar(indata, lev, inNames, destFillComps);
       Print() << "Data has been read for level " << lev << std::endl;
 
+      // Plotfile data are in MKS, PelePhysics transport works in CGS:
+      // convert density to g/cm^3. With the ideal-gas EOS (Fuego) the Simple
+      // model ignores density; with SRK it enters the Chung corrections
+      // (mu, lambda) and the dense-gas correction of the binary diffusion
+      // coefficients (rhoD), so it must be in CGS.
+      indata.mult(m2c::Rho(1.0), idRlocal, 1, nGrow);
+
       // Get the transport data pointer
       auto const* ltransparm = trans_parms.device_parm();
 
@@ -177,11 +209,36 @@ main(int argc, char* argv[])
           trans.get_transport_coeffs(
             tbx, Y_a, T_a, rho_a, D_a, chi_a, mu_a, xi_a, lam_a, ltransparm);
         });
+
+        // PelePhysics returns transport coefficients in CGS: convert to MKS
+        amrex::ParallelFor(
+          bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept {
+            for (int n = 0; n < NUM_SPECIES; ++n) {
+              // rhoD has the same units as mu: g/(cm s) -> kg/(m s)
+              D_a(i, j, k, n) = c2m::Mu(D_a(i, j, k, n));
+            }
+            mu_a(i, j, k) = c2m::Mu(mu_a(i, j, k));
+            xi_a(i, j, k) = c2m::Mu(xi_a(i, j, k));
+            lam_a(i, j, k) = c2m::Lambda(lam_a(i, j, k));
+          });
       }
+
+      // Copy auxiliary variables unchanged from the input to the output
+      for (int ivar = 0; ivar < nAuxVar; ++ivar) {
+        MultiFab::Copy(
+          *outdata[lev], indata, idAuxLocal + ivar, idAuxOut + ivar, 1, nGrow);
+      }
+
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
     std::string outfile(getFileRoot(plotFileName) + "_D");
+
+    // Cap the number of plotfile data files via the n_files option (AMReX)
+    int n_files = amrex::VisMF::GetNOutFiles();
+    pp.query("n_files", n_files);
+    amrex::VisMF::SetNOutFiles(n_files);
+
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
     Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});

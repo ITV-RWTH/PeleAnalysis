@@ -8,9 +8,9 @@ The Lewis number for species *n* is defined as:
 
 .. math::
 
-   \mathrm{Le}(n) = \frac{D_n}{\lambda / C_{p,\mathrm{mix}}}
+   \mathrm{Le}(n) = \frac{\lambda}{\rho \, C_{p,\mathrm{mix}} \, D_n}
 
-where :math:`D_n` is the species mass diffusivity, :math:`\lambda` is the mixture thermal conductivity, and :math:`C_{p,\mathrm{mix}}` is the mixture heat capacity at constant pressure. A Lewis number of unity indicates that the species diffuses at the same rate as heat. Transport coefficients are evaluated using the PelePhysics transport library and the computation is GPU-accelerated when built with GPU support.
+where :math:`D_n` is the species mass diffusivity, :math:`\rho` is the mixture density, :math:`\lambda` is the mixture thermal conductivity, and :math:`C_{p,\mathrm{mix}}` is the mixture heat capacity at constant pressure. Transport coefficients are evaluated using the PelePhysics transport library and the computation is GPU-accelerated when built with GPU support.
 
 Usage: ::
 
@@ -44,6 +44,18 @@ Tool Options
    verbose                                    # Enable verbose output during data loading
 
 The flag `verbose` enables additional console output from the AMReX data services layer during file reading, reporting grid and variable information as each level is loaded. This flag takes no value and is activated simply by its presence in the input file or on the command line.
+::
+
+   #------------------- Auxiliary variables --------------------------------------------------
+   Aux_Variables = density                    # DEF: none; variables copied unchanged to output
+
+`Aux_Variables` lists variables that are copied unchanged from the input to the output plot file, in addition to the computed ``Le(<species>)`` fields. This is useful for carrying through fields (such as ``density`` or ``temp``) that the tool does not otherwise write. The variables must exist in the input plot file. Default: none.
+::
+
+   #------------------- Output control -------------------------------------------------------
+   n_files = 64                               # DEF: AMReX default; cap on the number of plotfile data files
+
+`n_files` caps the number of binary files used to write the output plot file data (AMReX ``VisMF::SetNOutFiles``). Lower it to reduce the number of files created for large parallel post-processing runs. AMReX clamps the value to the number of MPI ranks, so a serial run always writes a single data file. Default: the AMReX default.
 
 Output
 ######
@@ -56,7 +68,19 @@ The output plot file ``<infile>_Le`` is a standard multi-level AMReX plot file a
    Le(O)
    ...
 
-The variables are ordered according to the species ordering defined in the compiled chemical mechanism (``mechanism.H``). The output inherits the domain geometry, coordinate system, and box structure from the input plot file.
+The variables are ordered according to the species ordering defined in the compiled chemical mechanism (``mechanism.H``), followed by any ``Aux_Variables`` requested. The output inherits the domain geometry, coordinate system, and box structure from the input plot file.
+
+Units
+=====
+The input plot file is assumed to be in MKS units, as written by PeleLMeX
+(``density`` in kg/m^3, ``temp`` in K). The density is converted to CGS
+internally before calling PelePhysics. The Lewis numbers ``Le(<species>)``
+are dimensionless, so no conversion of the output is needed.
+
+.. warning::
+
+   Plot files written in CGS (e.g. by PeleC) are not supported: their density
+would be scaled a second time.
 
 Dependencies
 ############
