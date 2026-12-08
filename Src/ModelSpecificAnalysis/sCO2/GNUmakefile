@@ -7,7 +7,7 @@ DIM	= 3
 COMP    = llvm
 
 USE_CUDA     = FALSE
-USE_MPI      = TRUE
+USE_MPI      = FALSE
 USE_OMP      = FALSE
 USE_EB       = TRUE
 TINY_PROFILE = FALSE

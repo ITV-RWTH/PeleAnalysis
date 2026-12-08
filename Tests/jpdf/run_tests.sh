@@ -7,8 +7,13 @@
 #
 # All test artefacts are written to Tests/jpdf/testrun/ so the source tree stays
 # clean. MPI tests require mpirun/mpiexec; they are skipped if neither is found.
+# The MPI build and tests are currently disabled (MPI_TESTS=false): jpdf refuses
+# MPI builds at compile time (MPI "No" in Docs/source/index.rst).
 
 set -euo pipefail
+
+# Re-enable once jpdf supports MPI builds again
+MPI_TESTS=false
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -141,7 +146,9 @@ if $COMPILE; then
     build_tool "generateTestPlt 3D" build_genPlt3d.log EBASE=generateTestPlt DIM=3 USE_MPI=FALSE
     build_tool "jpdf 2D serial"     build_jpdf2d.log   EBASE=jpdf DIM=2 USE_MPI=FALSE
     build_tool "jpdf 3D serial"     build_jpdf3d.log   EBASE=jpdf DIM=3 USE_MPI=FALSE
-    build_tool "jpdf 3D MPI"        build_jpdf3dmpi.log EBASE=jpdf DIM=3 USE_MPI=TRUE
+    if $MPI_TESTS; then
+        build_tool "jpdf 3D MPI"    build_jpdf3dmpi.log EBASE=jpdf DIM=3 USE_MPI=TRUE
+    fi
 else
     skip "Build skipped (--no-compile)"
 fi
@@ -156,7 +163,9 @@ check_file "generateTestPlt 2D" "$GEN2D"
 check_file "generateTestPlt 3D" "$GEN3D"
 check_file "jpdf 2D serial"     "$JPDF2D"
 check_file "jpdf 3D serial"     "$JPDF3D"
-check_file "jpdf 3D MPI"        "$JPDF3D_MPI"
+if $MPI_TESTS; then
+    check_file "jpdf 3D MPI"    "$JPDF3D_MPI"
+fi
 
 if command -v mpirun &>/dev/null; then
     MPI_AVAILABLE=true; MPI_CMD=mpirun
@@ -306,7 +315,9 @@ gpd_close  "T8-2D average ≈ per-file" \
 # ---------------------------------------------------------------------------
 section "Phase 5: MPI tests"
 
-if ! $MPI_AVAILABLE; then
+if ! $MPI_TESTS; then
+    skip "All MPI tests (disabled: jpdf does not support MPI builds)"
+elif ! $MPI_AVAILABLE; then
     skip "All MPI tests (mpirun not found)"
 elif [[ -z "$JPDF3D_MPI" ]]; then
     skip "All MPI tests (jpdf 3D MPI executable not found)"

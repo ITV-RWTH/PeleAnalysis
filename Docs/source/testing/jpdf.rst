@@ -41,4 +41,5 @@ Covers the :doc:`jpdf </analysis/jpdf>` tool (Joint PDFs and 2D conditional mean
 
 Each test runs in both **2D** (tests 1, 2, 5, 8) and **3D** serial, and
 tests 1, 5, 8 are additionally validated with **MPI** at 2 and 4 ranks.
-MPI results are compared element-wise to serial (max diff < 10⁻¹⁰).
+MPI results are compared element-wise to serial (max diff < 10⁻¹⁰). The MPI
+build and tests are currently disabled, as jpdf refuses MPI builds.
