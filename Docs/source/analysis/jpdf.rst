@@ -140,7 +140,8 @@ Testing
 
 A functional test suite for this tool lives in ``Tests/jpdf/``. It covers
 all output formats, 2D conditional means, conditioning modes, temporal
-averaging, and MPI correctness in both 2D and 3D. Run with::
+averaging, and MPI correctness in both 2D and 3D (the MPI tests are currently
+disabled, as jpdf refuses MPI builds). Run with::
 
    cd Tests/jpdf
    ./run_tests.sh

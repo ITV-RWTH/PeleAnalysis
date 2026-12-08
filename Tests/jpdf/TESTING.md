@@ -18,6 +18,8 @@ The script compiles 2D/3D serial and 3D MPI executables, generates synthetic
 plotfiles, runs all tests, and prints a PASS/FAIL summary. All output artefacts
 are written to `TestFiles/testrun/` so the source tree stays clean. MPI tests
 require `mpirun` or `mpiexec` and are skipped automatically if neither is found.
+The MPI build and tests are currently disabled (`MPI_TESTS=false` in
+`run_tests.sh`) because jpdf refuses MPI builds at compile time.
 
 ---
 
