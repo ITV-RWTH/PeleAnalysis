@@ -8,6 +8,8 @@
 #include <util.H>
 
 #include <PelePhysics.H>
+// m2c below; on SYCL builds PelePhysics.H does not pull this in
+#include <Utilities.H>
 
 using namespace amrex;
 using namespace mech_util;
