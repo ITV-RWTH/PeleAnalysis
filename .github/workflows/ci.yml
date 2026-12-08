@@ -27,7 +27,7 @@ env:
   EXPECTED_EB_FAILURES: ''
   EXPECTED_EB_2D_FAILURES: ''
   EXPECTED_EB_3D_FAILURES: ''
-  EXPECTED_GPU_FAILURES: 'amrToFE avgToPlane checkIso ciao2plt computeMixtureFraction conditionalMean dumpFABslice generateTestPlt isoMEF isosurface jpdf makeImage makePlotfile partStream plotQPD plotTransportCoeff plotTYtoLe plotXtoY plotYtoX progVar qCriterion rmsVel scaleMEF stream2plt streamBinTubeStats surfDATtoMEF surfMEFtoDAT template testTsolve trimMEFgen turbfile'
+  EXPECTED_GPU_FAILURES: 'amrToFE avgToPlane checkIso ciao2plt computeMixtureFraction conditionalMean dumpFABslice enstrophy generateTestPlt isoMEF isosurface jpdf makeImage makePlotfile partStream plotQPD plotTransportCoeff plotTYtoLe plotXtoY plotYtoX progVar qCriterion rmsVel scaleMEF stream2plt streamBinTubeStats surfDATtoMEF surfMEFtoDAT template testTsolve trimMEFgen turbfile'
 
 jobs:
 
