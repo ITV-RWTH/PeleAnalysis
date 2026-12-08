@@ -19,7 +19,7 @@ the mean curvature (:math:`\kappa = \tfrac{1}{2}\nabla\cdot\mathbf{n}` in 3D,
 :math:`\kappa = \nabla\cdot\mathbf{n}` in 2D) is positive where the flame front
 is convex towards the unburnt gas. The normal
 velocity :math:`\mathbf{u}\cdot\mathbf{n}` is positive for flow towards the
-unburnt gas.
+unburnt gas. The convention is the same with and without embedded boundaries.
 
 Usage
 -----
@@ -76,9 +76,12 @@ Parameters
    match the simulation.
 
 ``sym_dir``
-   Symmetry in each non-periodic direction (``1`` applies an odd-reflection
-   boundary condition to the gradient operators, ``0`` a zero-gradient
-   condition). Default: ``0`` in all directions.
+   Symmetry planes at both domain boundaries in each non-periodic direction
+   (``1``) or not (``0``, zero-gradient condition). At a symmetry plane the
+   progress variable and the components of the flame normal, its gradient and
+   the velocity parallel to the plane have a zero gradient, while their
+   component normal to the plane is mirrored with a sign change (zero at the
+   plane). Default: ``0`` in all directions.
 
 ``Aux_Variables``
    Names of variables copied unchanged from input to output plotfile.
@@ -124,3 +127,21 @@ Parameters
    created for large parallel post-processing runs. AMReX clamps the value to
    the number of MPI ranks, so a serial run always writes a single data file.
    Default: the AMReX default.
+
+Embedded boundaries
+-------------------
+
+When built with ``USE_EB=TRUE``, ``curvature`` rebuilds the EB geometry, sets
+the progress variable to zero in covered cells, and computes all gradients,
+the smoothing, the curvatures, the strain rate and the normal velocity with
+EB-aware operators, only where the volume fraction is positive. This requires
+the ``eb2.*`` geometry inputs of the simulation; see :ref:`embedded_boundaries`.
+``curvature`` runs on GPU builds.
+
+At the EB wall all operators impose a zero gradient (homogeneous Neumann
+condition) on the field they differentiate or smooth: the progress variable,
+the components of the flame normal and of its gradient, and the velocity
+components. At a no-slip wall the true velocity gradient is not zero. The
+values in the first one or two cells next to a wall therefore depend on this
+condition, so read the curvatures, the strain rate and the normal velocity
+there with care.
