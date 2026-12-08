@@ -204,10 +204,10 @@ main(int argc, char* argv[])
     }
     Gpu::DeviceVector<Real> invW_d(NUM_SPECIES);
     Gpu::DeviceVector<int> fuelIdx_d(nFuel);
-    Gpu::copyAsync(Gpu::hostToDevice, invW_h.begin(), invW_h.end(),
-                   invW_d.begin());
-    Gpu::copyAsync(Gpu::hostToDevice, fuelIdx.begin(), fuelIdx.end(),
-                   fuelIdx_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, invW_h.begin(), invW_h.end(), invW_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, fuelIdx.begin(), fuelIdx.end(), fuelIdx_d.begin());
     Gpu::streamSynchronize();
     const Real* invW = invW_d.data();
     const int* fIdx = fuelIdx_d.data();
@@ -241,8 +241,8 @@ main(int argc, char* argv[])
           }
           Real molFuel = 0.0;
           for (int f = 0; f < nFuel; ++f) {
-            molFuel += amrex::max(in_ma[box_no](i, j, k, fIdx[f]), 0.0) *
-                       invW[fIdx[f]];
+            molFuel +=
+              amrex::max(in_ma[box_no](i, j, k, fIdx[f]), 0.0) * invW[fIdx[f]];
           }
           const Real Xfuel = (molAll > 0.0) ? molFuel / molAll : 0.0;
           out_ma[box_no](i, j, k, idXfuelOut) = Xfuel;

@@ -255,8 +255,8 @@ main(int argc, char* argv[])
     const int idBlendOut = idPhiOut + nPhiOut;
     const int nBlendOut = fuelBlend ? 2 * nFuel + 2 : 0;
 
-    const int idAuxLocal = NUM_SPECIES;            // aux vars start in input
-    const int idAuxOut = idBlendOut + nBlendOut;   // aux vars start in output
+    const int idAuxLocal = NUM_SPECIES;          // aux vars start in input
+    const int idAuxOut = idBlendOut + nBlendOut; // aux vars start in output
     const int nCompIn = NUM_SPECIES + nAuxVar;
     const int nCompOut = idAuxOut + nAuxVar;
     Vector<std::string> outNames(nCompOut);
@@ -541,8 +541,9 @@ main(int argc, char* argv[])
           }
           nrm = std::sqrt(nrm);
           if (nrm <= 0.0) {
-            amrex::Abort("fuelBlend: source " + srcNames[m] +
-                         " carries no element of the mechanism");
+            amrex::Abort(
+              "fuelBlend: source " + srcNames[m] +
+              " carries no element of the mechanism");
           }
           for (auto& x : v) {
             x /= nrm;
@@ -638,14 +639,14 @@ main(int argc, char* argv[])
     Gpu::DeviceVector<Real> Amat_d(Amat_h.size());
     Gpu::DeviceVector<Real> Pmat_d(Pmat_h.size());
     Gpu::DeviceVector<Real> invW_d(invW_h.size());
-    Gpu::copyAsync(Gpu::hostToDevice, nmol_h.begin(), nmol_h.end(),
-                   nmol_d.begin());
-    Gpu::copyAsync(Gpu::hostToDevice, Amat_h.begin(), Amat_h.end(),
-                   Amat_d.begin());
-    Gpu::copyAsync(Gpu::hostToDevice, Pmat_h.begin(), Pmat_h.end(),
-                   Pmat_d.begin());
-    Gpu::copyAsync(Gpu::hostToDevice, invW_h.begin(), invW_h.end(),
-                   invW_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, nmol_h.begin(), nmol_h.end(), nmol_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, Amat_h.begin(), Amat_h.end(), Amat_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, Pmat_h.begin(), Pmat_h.end(), Pmat_d.begin());
+    Gpu::copyAsync(
+      Gpu::hostToDevice, invW_h.begin(), invW_h.end(), invW_d.begin());
     Gpu::streamSynchronize();
     const Real* nmol_p = nmol_d.data();
     const Real* Amat_p = Amat_d.data();
@@ -693,7 +694,8 @@ main(int argc, char* argv[])
             for (int e = 0; e < NUM_ELEMENTS; ++e) {
               nel[e] = 0.0;
               for (int n = 0; n < NUM_SPECIES; ++n) {
-                nel[e] += nmol_p[e * NUM_SPECIES + n] * in_ma[box_no](i, j, k, n);
+                nel[e] +=
+                  nmol_p[e * NUM_SPECIES + n] * in_ma[box_no](i, j, k, n);
               }
             }
 
@@ -701,8 +703,8 @@ main(int argc, char* argv[])
               // phi = (2 n_C + n_H / 2) / n_O: the oxygen atoms needed to
               // turn all C into CO2 and all H into H2O, over those present.
               // N is taken to end up as N2 and so needs none.
-              const Real need =
-                (iC >= 0 ? 2.0 * nel[iC] : 0.0) + (iH >= 0 ? 0.5 * nel[iH] : 0.0);
+              const Real need = (iC >= 0 ? 2.0 * nel[iC] : 0.0) +
+                                (iH >= 0 ? 0.5 * nel[iH] : 0.0);
               const Real have = nel[iO];
               out_ma[box_no](i, j, k, idPhiOut) =
                 (need < phiMax * have) ? need / have : phiMax;
@@ -728,8 +730,7 @@ main(int argc, char* argv[])
               const bool masked = (Zfuel < blendZmin) || (xsum <= 0.0);
               for (int f = 0; f < nFuel; ++f) {
                 out_ma[box_no](i, j, k, idBlendOut + nSrc + f) =
-                  masked ? blendFill
-                         : amrex::max(c[f], 0.0) * invW_p[f] / xsum;
+                  masked ? blendFill : amrex::max(c[f], 0.0) * invW_p[f] / xsum;
               }
               // Relative element-space residual of the decomposition: zero
               // when the cell is an exact mix of the sources, non-zero where
