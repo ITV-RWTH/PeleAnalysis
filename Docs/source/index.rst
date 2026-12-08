@@ -147,6 +147,11 @@ General tools (``Src``)
      - ➖
      - ❌
      - R
+   * - :doc:`enstrophy <analysis/enstrophy>`
+     - ✅
+     - ✅
+     - ❌
+     - R
    * - :doc:`favreAvgPlotfiles <analysis/favreAvgPlotfiles>`
      - ✅
      - ✅
@@ -403,6 +408,7 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
    analysis/curvature
    analysis/diffPlts
    analysis/dumpFABslice
+   analysis/enstrophy
    analysis/favreAvgPlotfiles
    analysis/filterPlt
    analysis/flattenAMRFile
