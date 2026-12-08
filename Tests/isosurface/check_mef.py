@@ -6,7 +6,10 @@ measured in the minimum image of the periodic directions. Fails (exit 1) if
 
 - a node lies outside the domain,
 - an element edge is longer than 1.5 finest cell diagonals (marching squares
-  and cubes cut one cell, so no edge can be longer than a cell diagonal), or
+  and cubes cut one cell, so no edge can be longer than a cell diagonal),
+- two distinct nodes coincide (closer than 1e-9 finest cells in the minimum
+  image): the same point was written twice, so the surface is not connected
+  there, or
 - with --expect, the measure differs from the expected value by more than
   --rtol.
 
@@ -16,6 +19,7 @@ Usage:
 """
 
 import argparse
+import itertools
 import math
 import re
 import struct
@@ -71,6 +75,34 @@ def main():
         if any(p[k] < args.lo[k] - tol or p[k] > args.hi[k] + tol for k in range(dim))
     )
 
+    # Coincident nodes: bucket the nodes on a grid of spacing eps (wrapped in the
+    # periodic directions) and compare each node with those in its own and the
+    # neighbouring buckets
+    eps = 1e-9 * args.dx
+    nper = [round(length[k] / eps) for k in range(dim)]
+    buckets = {}
+    for i, p in enumerate(nodes):
+        key = tuple(
+            math.floor((p[k] - args.lo[k]) / eps) % nper[k]
+            if args.periodic[k]
+            else math.floor((p[k] - args.lo[k]) / eps)
+            for k in range(dim)
+        )
+        buckets.setdefault(key, []).append(i)
+    coincident = 0
+    for key, ids in buckets.items():
+        near = []
+        for off in itertools.product((-1, 0, 1), repeat=dim):
+            nkey = tuple(
+                (key[k] + off[k]) % nper[k] if args.periodic[k] else key[k] + off[k]
+                for k in range(dim)
+            )
+            near.extend(j for j in buckets.get(nkey, []))
+        for i in ids:
+            for j in near:
+                if j > i and math.hypot(*diff(nodes[i], nodes[j])) < eps:
+                    coincident += 1
+
     measure, max_edge = 0.0, 0.0
     for e in elts:
         p = [nodes[i] for i in e]
@@ -90,9 +122,10 @@ def main():
     diagonal = args.dx * math.sqrt(dim)
     print(f"measure = {measure:.12g}")
     print(f"elements = {len(elts)}, nodes = {len(nodes)}, outside the domain = {outside}")
+    print(f"coincident node pairs = {coincident}")
     print(f"longest edge = {max_edge / diagonal:.3g} cell diagonals")
 
-    ok = outside == 0 and max_edge <= 1.5 * diagonal
+    ok = outside == 0 and max_edge <= 1.5 * diagonal and coincident == 0
     if args.expect is not None:
         rel = abs(measure - args.expect) / abs(args.expect)
         print(f"expected = {args.expect:.12g}, relative difference = {rel:.3g}")

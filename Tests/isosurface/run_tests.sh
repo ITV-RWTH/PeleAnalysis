@@ -162,11 +162,11 @@ rm -rf "$RUN_DIR"
 mkdir -p "$RUN_DIR"
 cd "$RUN_DIR"
 
-for name in ref_2d per_2d per_amr_2d; do
+for name in ref_2d per_2d per_amr_2d snap_2d; do
     "$GEN2D" "$SCRIPT_DIR/gen_$name.inp" > "gen_$name.log" 2>&1 || true
     check_file "plt_iso_$name" "plt_iso_$name/Header"
 done
-for name in per_3d per_amr_3d; do
+for name in per_3d per_amr_3d snap_3d; do
     "$GEN3D" "$SCRIPT_DIR/gen_$name.inp" > "gen_$name.log" 2>&1 || true
     check_file "plt_iso_$name" "plt_iso_$name/Header"
 done
@@ -338,6 +338,34 @@ else
         fail "per_3d: isosurface with build_distance_function failed — see testrun/sdf_per_3d.log"
     fi
 fi
+
+# ---------------------------------------------------------------------------
+# Phase 10 — Nodes snapped to a cell centre next to the periodic seam
+# ---------------------------------------------------------------------------
+section "Phase 10: iso value equal to a cell value next to the periodic seam"
+
+# The field peaks at exactly isoVal = 1 in column 0, so every node snaps to a
+# cell centre there, from column 1 and across the seam from column 47. Each
+# such point must become one node: check_mef.py fails on coincident nodes, on
+# nodes outside the domain and on long edges (see TESTING.md).
+SNAP_DX=0.0020833333333333333   # 0.1 / 48
+for name in snap_2d snap_3d; do
+    if [[ "$name" == *_2d ]]; then
+        exe="$ISO2D"; per="1 1"; dom=(--lo 0 0 --hi 0.1 0.1 --periodic 1 1)
+    else
+        exe="$ISO3D"; per="1 1 1"; dom=(--lo 0 0 0 --hi 0.1 0.1 0.025 --periodic 1 1 1)
+    fi
+    if ! "$exe" infile="plt_iso_$name" isoCompName=c isoVal=1 writeSurf=1 \
+        surfFormat=MEF outfile_base="$name" is_per="$per" > "$name.log" 2>&1; then
+        fail "$name: isosurface failed — see testrun/$name.log"
+        continue
+    fi
+    if out=$($CHECK "$name.mef" "${dom[@]}" --dx "$SNAP_DX"); then
+        pass "$name: one node per snapped cell centre  ($(echo "$out" | tr '\n' ';' | sed 's/;$//; s/;/; /g'))"
+    else
+        fail "$name: $(echo "$out" | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
+    fi
+done
 
 # ---------------------------------------------------------------------------
 # Summary

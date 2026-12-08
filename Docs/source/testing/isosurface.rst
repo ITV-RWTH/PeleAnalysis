@@ -21,8 +21,15 @@ reference window, and one line reaches less than a cell across both periodic
 boundaries. The measure must therefore be :math:`2 L_{ref}` in 2D and
 :math:`0.5 L_{ref}` in 3D (the 2D lines extruded over :math:`z \in [0, 0.25]`),
 to round-off. ``check_mef.py`` measures the MEF in the minimum image of the
-periodic directions and also checks that every node lies inside the domain and
-that no element edge is longer than 1.5 finest cell diagonals.
+periodic directions and also checks that every node lies inside the domain,
+that no element edge is longer than 1.5 finest cell diagonals, and that no two
+distinct nodes coincide.
+
+The seam-snap cases use a periodic domain of side 0.1 with 48 cells, where
+:math:`(x + L) - L \ne x` for the cell centres next to the periodic seam. The
+field peaks at exactly the iso value in those cells, so every node snaps to a
+cell centre that is reached both from inside the domain and across the seam;
+each such point must become one node.
 
 Test matrix
 ###########
@@ -67,3 +74,6 @@ Test matrix
      - ``build_distance_function`` on per_3d
      - Next to the surface, also across the periodic faces,
        :math:`|d|` is at most a cell diagonal (``check_sdf.py``, needs numpy)
+   * - seam snap
+     - Iso value equal to the cell values next to the periodic seam, 2D and 3D
+     - No coincident nodes; nodes inside the domain; no long edge

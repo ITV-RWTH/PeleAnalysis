@@ -303,7 +303,10 @@ static PeriodicDomain perDomain;
 /*
   Linearly interpolate the position where an isosurface cuts
   an edge between two vertices, each with their own scalar value.
-  In periodic directions, p2 is replaced by its periodic image closest to p1.
+  In periodic directions, the interpolation uses the periodic image of p2
+  closest to p1. A node that snaps to p2 keeps p2's own coordinates, so it can
+  lie a domain length away from p1; nodes are wrapped into the domain when
+  merged, and the distance function moves each vertex to the right image.
 */
 Point
 VI_doIt(Real isoVal, int isoComp, const Point& p1, const Point& p2_in)
@@ -320,8 +323,12 @@ VI_doIt(Real isoVal, int isoComp, const Point& p1, const Point& p2_in)
 
   if (std::abs(isoVal - valp1) < epsilon_DEF)
     return p1;
+  // Snapping to p2: return its own coordinates, not its shifted image. Other
+  // edges that snap to the same cell centre return exactly these coordinates,
+  // while the image would be wrapped back as (x + len) - len, which can differ
+  // from x in the last bit, so the nodes would not merge.
   if (std::abs(isoVal - valp2) < epsilon_DEF)
-    return p2;
+    return p2_in;
   if (std::abs(valp1 - valp2) < epsilon_DEF)
     return p1;
 
@@ -1640,11 +1647,13 @@ main(int argc, char* argv[])
             std::vector<Vec3ui> faceList;
 
             // Periodic ghost cells hold the coordinates of their image inside
-            // the domain, so a vertex near a periodic boundary lies a domain
-            // length away from this box. Move it back into the box frame by
-            // the image index of its edge's first cell (VI_doIt places the
-            // vertex within half a domain length of that cell).
-            const Box& ldomain = geoms[lev].Domain();
+            // the domain, so a vertex near a periodic boundary can lie a
+            // domain length away from this box. Move it to the periodic image
+            // closest to the position of its edge's first cell in this box's
+            // frame: the vertex lies within one cell of that cell, whether it
+            // was interpolated or snapped to either end of the edge.
+            const Real* levLo = geoms[lev].ProbLo();
+            const Real* ldx = geoms[lev].CellSize();
             std::map<PMapIt, unsigned int, PMapItCompare> ptID;
             unsigned int id = 0;
             for (PMapIt it = vertCache.begin(); it != vertCache.end(); ++it) {
@@ -1652,10 +1661,11 @@ main(int argc, char* argv[])
               Real shifted[3] = {loc[0], loc[1], loc[2]};
               for (int d = 0; d < AMREX_SPACEDIM; ++d) {
                 if (perDomain.is_per[d]) {
-                  const int nd = ldomain.length(d);
-                  const int rel = it->first.IV_l[d] - ldomain.smallEnd(d);
-                  const int k = (rel >= 0) ? rel / nd : -((-rel + nd - 1) / nd);
-                  shifted[d] += k * perDomain.len[d];
+                  const Real cellPos =
+                    levLo[d] + (it->first.IV_l[d] + 0.5) * ldx[d];
+                  shifted[d] +=
+                    perDomain.len[d] *
+                    std::round((cellPos - shifted[d]) / perDomain.len[d]);
                 }
               }
               vertList.push_back(Vec3f(shifted[0], shifted[1], shifted[2]));
