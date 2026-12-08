@@ -114,7 +114,8 @@ plot file variable ``Y(H2)``; the tool builds ``Y(<fuel>)`` and
    #------------------- Gradient threshold ---------------------------------------------------
    gradThreshold = 1e-3                       # DEF: 1e-3; relative to max|grad Y_F|
 
-`gradThreshold` sets the threshold :math:`\varepsilon` described above. The
+`gradThreshold` sets the threshold :math:`\varepsilon` described above and must
+not be negative (``0`` masks only cells where :math:`|\nabla Y_F| = 0`). The
 default only masks regions where :math:`Y_F` is essentially flat; a larger
 value may mask weakly burning or strongly stretched flame regions.
 ::
@@ -132,7 +133,8 @@ or off (``0``). `use_wbar` switches the mean molecular weight contribution
    finestLevel = 2                            # DEF: finest level in file; Finest AMR level to process
 
 `finestLevel` sets the finest AMR level to include. All levels from 0 up to and
-including `finestLevel` are processed and written to the output.
+including `finestLevel` are processed and written to the output. A value above
+the finest level of the plot file is reduced to it.
 ::
 
    #------------------- Boundary conditions --------------------------------------------------

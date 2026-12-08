@@ -16,7 +16,7 @@ fuelName = H2        # Required; fuel species name as in the mechanism, e.g. H2
 #------------------- Reaction rate and threshold ------------------------------------------
 reactionSource = instantaneous  # DEF: instantaneous; [instantaneous, plotfile]:
                      # rate from the plot file state, or I_R(<fuel>) from the plot file
-gradThreshold = 1e-3 # DEF: 1e-3; Sd is evaluated where |grad Y_F| > gradThreshold *
+gradThreshold = 1e-3 # DEF: 1e-3, >= 0; Sd is evaluated where |grad Y_F| > gradThreshold *
                      # max|grad Y_F|, NaN elsewhere
 
 #------------------- Transport contributions ----------------------------------------------
@@ -24,7 +24,7 @@ transport.use_soret = 0  # DEF: 0; include the Soret (thermal diffusion) term
 use_wbar = 1         # DEF: 1; include the mean molecular weight term
 
 #------------------- AMR Control ----------------------------------------------------------
-finestLevel = 2      # DEF: finest level in file; Finest AMR level to process
+finestLevel = 2      # DEF: finest level in file (also the maximum); Finest AMR level to process
 
 #------------------- Boundary conditions --------------------------------------------------
 is_per = 1 1 1       # Required; periodicity in each direction

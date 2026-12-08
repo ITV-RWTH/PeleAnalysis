@@ -112,6 +112,10 @@ main(int argc, char* argv[])
 
     int finestLevel = pf.finestLevel();
     pp.query("finestLevel", finestLevel);
+    if (finestLevel < 0) {
+      Abort("finestLevel must be >= 0");
+    }
+    finestLevel = std::min(finestLevel, pf.finestLevel());
     int Nlev = finestLevel + 1;
 
     pp.get("fuelName", fuelName);
@@ -124,6 +128,10 @@ main(int argc, char* argv[])
     }
     const bool use_plotfile_rate = (reactionSource == "plotfile");
     pp.query("gradThreshold", gradThreshold);
+    // A negative threshold would evaluate Sd where |grad Y_F| = 0
+    if (gradThreshold < 0.0) {
+      Abort("gradThreshold must be >= 0");
+    }
     ParmParse pptrans("transport");
     pptrans.query("use_soret", do_soret);
     pp.query("use_wbar", do_wbar);
@@ -460,7 +468,7 @@ main(int argc, char* argv[])
     info_apply.setMaxCoarseningLevel(0);
     MLEBABecLap poisson(
       geoms, grids, dmap, info_apply, amrex::GetVecOfConstPtrs(eb_factory));
-    poisson.setVerbose(4);
+    poisson.setVerbose(verbose);
     poisson.setMaxOrder(4);
 
     // Poisson like solver for EB
