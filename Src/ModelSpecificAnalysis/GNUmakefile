@@ -33,6 +33,7 @@ TINY_PROFILE = FALSE
 #EBASE=plotYtoX
 #EBASE=computeMixtureFraction
 #EBASE=plotDisplacementSpeed
+#EBASE=blendRatio
 #EBASE=testQPDtools
 #EBASE=testTsolve
 

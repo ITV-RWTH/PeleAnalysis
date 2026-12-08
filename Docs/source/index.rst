@@ -356,6 +356,11 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
      - ✅
      - ✅
      - R
+   * - :doc:`blendRatio <modelSpecific/blendRatio>`
+     - ✅
+     - ✅
+     - ❌
+     - S
    * - :doc:`plotQPD <modelSpecific/plotQPD>`
      - ❌
      - ✅
@@ -460,6 +465,7 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
 
    modelSpecific/computeMixtureFraction
    modelSpecific/plotDisplacementSpeed
+   modelSpecific/blendRatio
    modelSpecific/plotQPD
    modelSpecific/plotTransportCoeff
    modelSpecific/plotTYtoLe

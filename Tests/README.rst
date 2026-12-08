@@ -57,6 +57,17 @@ Available suites
        of plotfiles, verbatim copy of Header and extra content, VisMF header
        version 4, 32/64-bit precision, error handling, 3D MPI (2 and 4 ranks,
        rank cap)
+   * - ``computeMixtureFraction/``
+     - Bilger mixture fraction, local equivalence ratio and fuel blend
+       (built with the PelePhysics ``grimech30`` mechanism)
+     - 81 assertions: fresh and burnt NH3/H2/air and NH3/H2/CH4/air mixtures
+       against analytic values, fuel-stream independence of phi and the blend,
+       air and fuel limits, abort on an inseparable blend
+   * - ``blendRatio/``
+     - Local blend ratio of fuel species (grimech30)
+     - 30 assertions: R_H2 = X_H2/(X_H2+X_NH3) and a three-fuel blend against
+       analytic values, X_fuel, masking in burnt gas and air, abort paths;
+       reuses the computeMixtureFraction plotfile generator
 
 Adding a new suite
 ##################
