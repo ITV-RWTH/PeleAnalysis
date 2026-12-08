@@ -26,6 +26,7 @@ TARGETS = \
     curvature \
     diffPlts \
     dumpFABslice \
+    enstrophy \
     filterPlt \
     flattenAMRFile \
     generateTestPlt \
