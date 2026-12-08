@@ -50,9 +50,12 @@ Select the tool with ``EBASE`` and set the build options on the command line::
 
 To build several tools in one go, pass them as targets to ``GNUmakefile.all``;
 it knows the tools in its ``TARGETS`` list. It defaults to ``DIM = 3`` and to a
-PelePhysics checkout next to PeleAnalysis; override these on the command line::
+PelePhysics checkout next to PeleAnalysis; override these on the command line
+(``PELE_PHYSICS_HOME`` and ``AMREX_HOME`` set only in the environment are
+ignored here)::
 
    make -j8 -f GNUmakefile.all integral isosurface progVar DIM=2
+   make -j8 -f GNUmakefile.all all PELE_PHYSICS_HOME=/path/to/PelePhysics AMREX_HOME=/path/to/PelePhysics/Submodules/amrex
 
 Some tools need additional libraries:
 
