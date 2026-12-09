@@ -192,6 +192,11 @@ General tools (``Src``)
      - ❌
      - ❌
      - R
+   * - :doc:`kolmogorovInst <analysis/kolmogorovInst>`
+     - ✅
+     - ✅
+     - ✅
+     - S
    * - :doc:`makeImage <analysis/makeImage>`
      - ➖
      - ➖
@@ -410,6 +415,7 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
    analysis/integral
    analysis/isosurface
    analysis/jpdf
+   analysis/kolmogorovInst
    analysis/makeImage
    analysis/makePlotfile
    analysis/optimalEstimator

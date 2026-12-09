@@ -46,6 +46,7 @@ USE_CUDA      = FALSE
 #EBASE   = isoMEF
 #EBASE   = isosurface
 #EBASE   = jpdf
+#EBASE   = kolmogorovInst
 #EBASE   = makeImage
 #EBASE   = makePlotfile
 #EBASE   = partStream
@@ -80,7 +81,7 @@ USE_CUDA      = FALSE
 
 CEXE_sources += $(EBASE).cpp
 
-ifeq ($(EBASE),$(filter $(EBASE), template favreAvgPlotfiles)) # add targets that need utils as space-separated list
+ifeq ($(EBASE),$(filter $(EBASE), template favreAvgPlotfiles kolmogorovInst)) # add targets that need utils as space-separated list
    USE_UTILS = TRUE
 endif
 

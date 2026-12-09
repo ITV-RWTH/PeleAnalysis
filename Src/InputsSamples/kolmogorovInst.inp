@@ -1,0 +1,40 @@
+# Example input file for kolmogorovInst
+# Computes the local, instantaneous Kolmogorov scales of single plotfiles
+# (no time averaging) and the local resolution dx_cell/eta on every AMR level.
+
+#------------------- IO CONTROL -----------------------------------------------------------
+infiles = plt10000 plt20000                # One or more plotfiles, one output each [REQUIRED]
+# outfile = plt10000_eta                   # DEF: <infile root>_kolmogorovInst; only with a single infile
+finestLevel = 1000                         # DEF: finest level in file; finest level used
+n_files = 64                               # DEF: AMReX default; max number of plotfile data
+                                           # files written (VisMF), clamped to the MPI rank count
+
+#------------------- BOUNDARIES -----------------------------------------------------------
+is_per = 0 0 0                             # DEF: 0 0 0; Periodicity (0: non-periodic, one-sided
+                                           # stencils at the domain boundary, 1: periodic)
+
+#------------------- VISCOSITY ------------------------------------------------------------
+viscName = viscosity                       # DEF: viscosity; dynamic viscosity [Pa s], used if present
+tempName = temp                            # DEF: temp; used with Sutherland's law if viscName is absent
+mu_ref = 1.716e-5                          # DEF: 1.716e-5; Sutherland reference viscosity [Pa s]
+T_ref = 273.15                             # DEF: 273.15; Sutherland reference temperature [K]
+S = 110.4                                  # DEF: 110.4; Sutherland constant [K]
+# nu_const = 1.5e-5                        # DEF: unset; constant kinematic viscosity [m^2/s],
+                                           # overrides viscName/tempName, density not needed
+
+#------------------- MEAN SUBTRACTION -----------------------------------------------------
+# meanFile = plt_favre_averaged            # DEF: unset; plotfile with the mean velocity (same domain)
+meanVelNames = x_velocity_favre_mean y_velocity_favre_mean z_velocity_favre_mean
+                                           # DEF: as shown (favreAvgPlotfiles names)
+meanInterpType = 1                         # [0, 1], DEF: 1; 0=piecewise constant, 1=linear, used when
+                                           # the mean file has different grids
+
+#------------------- OUTPUT AND STATISTICS ------------------------------------------------
+writeAll = 0                               # [0, 1], DEF: 0; 1 also writes dissipation_rate,
+                                           # kolmogorov_time, kolmogorov_velocity, kinematic_viscosity
+eps_floor = 1e-30                          # DEF: 1e-30; where eps <= eps_floor the scales are set to 0
+dxDef = max                                # [max, min, cbrt], DEF: max; cell size used in dx_over_eta
+res_threshold = 2.0                        # DEF: 2.0; reported volume fraction has dx_over_eta > res_threshold
+
+#------------------- Additional Flags -----------------------------------------------------
+verbose = 0                                # DEF: 0; Print progress and per-level information
