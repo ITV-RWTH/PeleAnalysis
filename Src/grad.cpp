@@ -39,7 +39,12 @@ print_usage(int, char* argv[])
     << "simulation)\n\n"
 
     << "Options:\n"
-    << "  -h, --help         Show this help message\n\n"
+    << "  -h, --help         Show this help message\n"
+    << "  sym_dir=I I (I)    1 = symmetry planes on both sides of that\n"
+    << "                     direction (DEF: 0 0 (0))\n"
+    << "  odd_dir=I I (I)    1 = gradVar flips sign at the symmetry plane\n"
+    << "                     of that direction; overrides the choice made\n"
+    << "                     from the name of gradVar (DEF: not set)\n\n"
     << "Visit PeleAnalysis/Src/InputSamples for examples or refer to "
     << "the documentation.\n";
 
@@ -207,19 +212,38 @@ main(int argc, char* argv[])
       Print() << "\n";
     }
 
-    // Always report how gradVar is treated at the symmetry planes, since the
-    // choice is made from its name only
+    // odd_dir, when given, overrides the name-based choice per direction, for
+    // variables the name list does not cover (e.g. a flux component j_x(...))
+    // or to force a name-matched variable back to even
+    Vector<int> isOdd(AMREX_SPACEDIM, 0);
     for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      isOdd[idim] = (idim == oddDir) ? 1 : 0;
+    }
+    const bool oddFromInput = pp.contains("odd_dir");
+    if (oddFromInput) {
+      pp.getarr("odd_dir", isOdd, 0, AMREX_SPACEDIM);
+    }
+    const std::string oddSource =
+      oddFromInput ? " [set by odd_dir]" : " [chosen from its name]";
+
+    // Always report how gradVar is treated at the symmetry planes
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      const char dirName = "xyz"[idim];
       if (sym_dir[idim] == 1 && is_per[idim] == 0) {
-        const char dirName = "xyz"[idim];
-        if (idim == oddDir) {
+        if (isOdd[idim] == 1) {
           Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
                   << " is treated as ODD (sign change at the plane, zero "
-                     "there)\n";
+                     "there)"
+                  << oddSource << "\n";
         } else {
           Print() << "Symmetry planes normal to " << dirName << ": " << gradVar
-                  << " is treated as EVEN (zero gradient at the plane)\n";
+                  << " is treated as EVEN (zero gradient at the plane)"
+                  << oddSource << "\n";
         }
+      } else if (oddFromInput && isOdd[idim] == 1) {
+        Print() << "WARNING: odd_dir = 1 for " << dirName
+                << " is ignored: there is no symmetry plane in that direction "
+                   "(sym_dir = 0 or periodic)\n";
       }
     }
 
@@ -294,7 +318,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1 && idim == oddDir) {
+        if (sym_dir[idim] == 1 && isOdd[idim] == 1) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
@@ -352,7 +376,7 @@ main(int argc, char* argv[])
       if (is_per[idim] == 1) {
         lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
       } else {
-        if (sym_dir[idim] == 1 && idim == oddDir) {
+        if (sym_dir[idim] == 1 && isOdd[idim] == 1) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
