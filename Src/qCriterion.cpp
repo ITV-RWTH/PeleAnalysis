@@ -204,9 +204,8 @@ main(int argc, char* argv[])
       Print() << "Reading data for level: " << lev << std::endl;
       amrData.FillVar(state[lev], lev, inVarNames, destFillComps);
 
-      state[lev].FillBoundary(ID_VEL_X, 1, geoms[lev].periodicity());
-      state[lev].FillBoundary(ID_VEL_Y, 1, geoms[lev].periodicity());
-      state[lev].FillBoundary(ID_VEL_Z, 1, geoms[lev].periodicity());
+      // Velocities are components 0..2 of state (see inVarNames)
+      state[lev].FillBoundary(0, AMREX_SPACEDIM, geoms[lev].periodicity());
     }
 
     // Get face-centered gradients from MLMG
@@ -221,22 +220,23 @@ main(int argc, char* argv[])
     poisson_vel_x.setMaxOrder(4);
     poisson_vel_y.setMaxOrder(4);
     poisson_vel_z.setMaxOrder(4);
-    std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-    std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-      if (is_per[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else {
-        if (sym_dir[idim] == 1) {
+    // At a symmetry plane only the velocity component normal to it is odd
+    // (zero on the plane); the tangential components have zero normal gradient
+    MLPoisson* poissons[3] = {&poisson_vel_x, &poisson_vel_y, &poisson_vel_z};
+    for (int comp = 0; comp < 3; ++comp) {
+      std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
+      std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
+      for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
+        if (is_per[idim] == 1) {
+          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
+        } else if (sym_dir[idim] == 1 && comp == idim) {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
         } else {
           lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
         }
       }
+      poissons[comp]->setDomainBC(lo_bc, hi_bc);
     }
-    poisson_vel_x.setDomainBC(lo_bc, hi_bc);
-    poisson_vel_y.setDomainBC(lo_bc, hi_bc);
-    poisson_vel_z.setDomainBC(lo_bc, hi_bc);
 
     // Need to apply the operator to ensure CF consistency with composite solve
     int nGrowGrad = 0; // No need for ghost face on gradient
@@ -263,11 +263,11 @@ main(int argc, char* argv[])
           nGrowGrad);
       }
       phi_vel_x.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, ID_VEL_X, 1));
+        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 0, 1));
       phi_vel_y.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, ID_VEL_Y, 1));
+        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 1, 1));
       phi_vel_z.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, ID_VEL_Z, 1));
+        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 2, 1));
       poisson_vel_x.setLevelBC(lev, phi_vel_x[lev].get());
       poisson_vel_y.setLevelBC(lev, phi_vel_y[lev].get());
       poisson_vel_z.setLevelBC(lev, phi_vel_z[lev].get());
