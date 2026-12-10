@@ -34,12 +34,17 @@ integrate(
   const amrex::Vector<amrex::MultiFab>* vfrac_mf = nullptr);
 
 // --- Gradient tools ---
+// odd_dirs (optional, one entry per component): 1 in a direction if that
+// component flips sign at the symmetry plane (sym_dir) of that direction,
+// e.g. {(1,0,0), (0,1,0), (0,0,1)} for the velocity components. When not
+// given, the ParmParse odd_dir (DEF: 0) applies to all components.
 void gradient(
   const amrex::Vector<amrex::MultiFab>& a_mf,
   const amrex::Vector<amrex::Geometry>& geoms,
   int                                   scomp,
   int                                   ncomp,
-  amrex::Vector<amrex::MultiFab>&       grad_mf);
+  amrex::Vector<amrex::MultiFab>&       grad_mf,
+  const amrex::Vector<amrex::IntVect>*  odd_dirs = nullptr);
 
 // --- String / file utilities ---
 
@@ -137,9 +142,10 @@ gradient(
   const PlotfileData&            d,
   int                            scomp,
   int                            ncomp,
-  amrex::Vector<amrex::MultiFab>& grad_mf)
+  amrex::Vector<amrex::MultiFab>& grad_mf,
+  const amrex::Vector<amrex::IntVect>* odd_dirs = nullptr)
 {
-  return gradient(d.mf, d.geoms, scomp, ncomp, grad_mf);
+  return gradient(d.mf, d.geoms, scomp, ncomp, grad_mf, odd_dirs);
 }
 
 inline void

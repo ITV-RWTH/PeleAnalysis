@@ -12,12 +12,16 @@ gradient(
   const amrex::Vector<amrex::Geometry>& geoms,
   const int                             scomp,
   const int                             ncomp,
-  amrex::Vector<amrex::MultiFab>&       grad_mf)
+  amrex::Vector<amrex::MultiFab>&       grad_mf,
+  const amrex::Vector<amrex::IntVect>*  odd_dirs)
 {
   // Need AMREX_SPACEDIM components of gradients
   AMREX_ALWAYS_ASSERT(grad_mf[0].nComp() == AMREX_SPACEDIM * ncomp);
   // Need the data in to have at least one grow cell
   AMREX_ALWAYS_ASSERT(a_mf[0].nGrowVect() > amrex::IntVect(0));
+  // One parity mask per differentiated component
+  AMREX_ALWAYS_ASSERT(
+    odd_dirs == nullptr || static_cast<int>(odd_dirs->size()) == ncomp);
 
   const int nlev = static_cast<int>(a_mf.size());
   amrex::Vector<amrex::BoxArray>          grids(nlev);
@@ -32,36 +36,42 @@ gradient(
   info.setConsolidation(1);
   info.setMetricTerm(false);
   info.setMaxCoarseningLevel(0);
-  amrex::MLPoisson poisson({geoms}, {grids}, {dmap}, info);
-  poisson.setMaxOrder(4);
-  amrex::Array<amrex::LinOpBCType, AMREX_SPACEDIM> lo_bc;
-  amrex::Array<amrex::LinOpBCType, AMREX_SPACEDIM> hi_bc;
 
   amrex::ParmParse pp;
   amrex::Vector<int> sym_dir(AMREX_SPACEDIM, 0);
   pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
-  // shortcut: one odd_dir for all ncomp fields; differentiate fields of
-  // different parity (e.g. the components of a vector) in separate calls
+  // Without odd_dirs, the ParmParse odd_dir applies to all ncomp fields
   amrex::Vector<int> odd_dir(AMREX_SPACEDIM, 0);
   pp.queryarr("odd_dir", odd_dir, 0, AMREX_SPACEDIM);
+  amrex::IntVect odd_default(0);
+  for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+    odd_default[idim] = odd_dir[idim];
+  }
 
   const amrex::IntVect periodicity = geoms[0].periodicity().intVect();
-  for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-    if (periodicity[idim] == 1) {
-      lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::Periodic;
-    } else {
-      // At a symmetry plane a field is odd (zero on the plane) if it flips
-      // sign there (odd_dir = 1), else even (zero normal gradient)
-      if (sym_dir[idim] == 1 && odd_dir[idim] == 1) {
+  constexpr int nGrowGrad = 1;
+  for (int n = 0; n < ncomp; ++n) {
+    // The parity at a symmetry plane can differ between components (e.g. the
+    // components of a vector), so each one gets its own domain BCs
+    const amrex::IntVect& odd =
+      (odd_dirs != nullptr) ? (*odd_dirs)[n] : odd_default;
+    amrex::Array<amrex::LinOpBCType, AMREX_SPACEDIM> lo_bc;
+    amrex::Array<amrex::LinOpBCType, AMREX_SPACEDIM> hi_bc;
+    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
+      if (periodicity[idim] == 1) {
+        lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::Periodic;
+      } else if (sym_dir[idim] == 1 && odd[idim] == 1) {
+        // Flips sign at the symmetry plane: odd, zero on the plane
         lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::reflect_odd;
       } else {
+        // Mirrored without sign change (or no symmetry plane): zero gradient
         lo_bc[idim] = hi_bc[idim] = amrex::LinOpBCType::Neumann;
       }
     }
-  }
-  poisson.setDomainBC(lo_bc, hi_bc);
-  constexpr int nGrowGrad = 1;
-  for (int n = 0; n < ncomp; ++n) {
+    amrex::MLPoisson poisson({geoms}, {grids}, {dmap}, info);
+    poisson.setMaxOrder(4);
+    poisson.setDomainBC(lo_bc, hi_bc);
+
     amrex::Vector<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>> grad(nlev);
     amrex::Vector<std::unique_ptr<amrex::MultiFab>>              phi(nlev);
     amrex::Vector<amrex::MultiFab>                               lap;

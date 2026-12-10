@@ -447,10 +447,14 @@ Boundary conditions are set automatically from the periodicity and
 the optional ParmParse flags ``sym_dir`` (symmetry plane on both sides of
 that direction) and ``odd_dir``. At a symmetry plane a field is mirrored:
 scalars keep their value, so their normal gradient is zero (the default).
-Set ``odd_dir = 1`` in a direction for fields that flip sign at that plane,
-such as the velocity component normal to it; they are zero on the plane
-(reflect-odd). ``odd_dir`` applies to all ``ncomp`` fields of one call, so
-differentiate fields of different parity in separate calls.
+Fields that flip sign at that plane, such as the velocity component normal
+to it, are zero on the plane (reflect-odd). Their parity is given per
+component with the optional ``odd_dirs`` argument, one ``IntVect`` per field
+with ``1`` in each direction where that field is odd, e.g.
+``{IntVect(1,0,0), IntVect(0,1,0), IntVect(0,0,1)}`` for the three velocity
+components, so a vector can be differentiated in one call. Without
+``odd_dirs``, the ParmParse flag ``odd_dir`` (DEF: ``0``) applies to all
+``ncomp`` fields of the call.
 
 **Inputs**
 
@@ -470,10 +474,13 @@ differentiate fields of different parity in separate calls.
      - Number of scalar fields to differentiate.
    * - ``grad_mf``
      - ``Vector<MultiFab>`` — output; must have ``AMREX_SPACEDIM * ncomp`` components.
+   * - ``odd_dirs``
+     - ``const Vector<IntVect>*`` (DEF: ``nullptr``) — optional, ``ncomp`` entries;
+       ``1`` in a direction if that field flips sign at its symmetry plane.
 
 .. hint::
-   A ``PlotfileData`` convenience overload is also available: ``gradient(data, scomp, ncomp, grad_mf)``
-   expands to ``gradient(data.mf, data.geoms, scomp, ncomp, grad_mf)``.
+   A ``PlotfileData`` convenience overload is also available: ``gradient(data, scomp, ncomp, grad_mf, odd_dirs)``
+   expands to ``gradient(data.mf, data.geoms, scomp, ncomp, grad_mf, odd_dirs)``.
 
 **Output**
 
