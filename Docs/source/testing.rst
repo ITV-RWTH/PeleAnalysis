@@ -54,9 +54,9 @@ Available suites
        (2 and 4 ranks)
    * - :doc:`extendChk <testing/extendChk>`
      - Extending the domain of a PeleLMeX checkpoint
-     - 19 assertions; every cell checked against the original; both sides,
+     - 20 assertions; every cell checked against the original; both sides,
        extrude and duplicate, x and y, cell-centred and nodal data with ghost
-       cells; abort paths; 2D serial + MPI (4 ranks)
+       cells; abort paths incl. EB checkpoints; 2D serial + MPI (4 ranks)
 
 .. toctree::
    :hidden:

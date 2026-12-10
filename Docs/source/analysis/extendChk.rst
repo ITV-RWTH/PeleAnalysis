@@ -75,7 +75,7 @@ With `verbose` set to 1, the tool reports the boxes and domain of each level and
 
 .. note::
 
-   Only 2D has been tested. The checkpoint must be from a build without embedded boundaries.
+   The tool is restricted at compile time to 2D builds (``DIM=2``) without embedded boundaries (``USE_EB=FALSE``), OpenMP (``USE_OMP=FALSE``) or GPU support (``USE_CUDA``, ``USE_HIP``, ``USE_SYCL`` set to ``FALSE``); other builds stop with an ``#error``. Serial and MPI builds are supported. Checkpoints written by PeleLMeX builds with embedded boundaries are rejected at run time.
 
 Testing
 #######

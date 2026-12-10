@@ -16,6 +16,26 @@
 #include "AMReX_Geometry.H"
 #include "AMReX_Utility.H"
 
+#if AMREX_SPACEDIM != 2
+#error \
+  "extendChk supports 2D builds only (see Docs/source/analysis/extendChk.rst). Build with DIM=2."
+#endif
+
+#if defined(AMREX_USE_EB)
+#error \
+  "extendChk does not support embedded boundaries (see Docs/source/analysis/extendChk.rst). Build with USE_EB=FALSE."
+#endif
+
+#if defined(AMREX_USE_OMP)
+#error \
+  "extendChk does not support OpenMP builds (see the parallel-support table in Docs/source/index.rst). Build with USE_OMP=FALSE."
+#endif
+
+#if defined(AMREX_USE_GPU)
+#error \
+  "extendChk does not support GPU builds (see the parallel-support table in Docs/source/index.rst). Build with USE_CUDA, USE_HIP and USE_SYCL set to FALSE."
+#endif
+
 using namespace amrex;
 namespace fs = std::filesystem;
 
@@ -128,6 +148,14 @@ readChkHeader(const std::string& file)
     }
   }
   h.head.assign(lines.begin(), lines.end() - 2);
+  // title, finest level, step, time, dt, dt_prev; checkpoints of EB builds
+  // have an additional line (finest level of the EB generation)
+  if (h.head.size() != 6) {
+    Abort(
+      "Unexpected checkpoint header " + file +
+      " (a checkpoint of a build with embedded boundaries?); extendChk "
+      "supports checkpoints of non-EB builds only");
+  }
   h.finest_level = std::stoi(h.head.at(1));
   h.grids.resize(h.finest_level + 1);
   for (int lev = 0; lev <= h.finest_level; ++lev) {

@@ -164,7 +164,7 @@ General tools (``Src``)
      - ❌
      - R
    * - :doc:`extendChk <analysis/extendChk>`
-     - ➖
+     - ❌
      - ✅
      - ❌
      - R

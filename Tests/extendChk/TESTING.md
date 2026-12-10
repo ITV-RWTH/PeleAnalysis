@@ -20,7 +20,9 @@ cd Tests/extendChk
 ./run_tests.sh --no-compile  # skip build, use existing executables in Src/
 ```
 
-The script compiles `extendChk` (2D serial and MPI, `USERSuffix=.extendChk`),
+The tool only compiles in 2D without EB, OpenMP or GPU support (`#error`
+otherwise). The script compiles `extendChk` (2D serial and MPI,
+`USERSuffix=.extendChk`),
 writes the input checkpoint and runs all tests. All artefacts land in
 `testrun/`. Without `mpirun`/`mpiexec` the MPI tests are skipped. Python 3
 with numpy is required.
@@ -48,4 +50,4 @@ including ghost cells are finite and all other files are byte-identical.
 | 8 | Extrude at x low | `dir=0 side=lo add_fraction=0.25` | 8 |
 | 9 | Input unchanged after tests 1–8 | | |
 | 10–11 | Tests 1 and 6 on 4 MPI ranks equal the serial output | | |
-| 12–18 | Abort without output: both or no size option, shrinking `new_length`, `side=mid`, `mode=copy`, missing `infile`, `outfile` = `infile` (input unchanged) | | |
+| 12–19 | Abort without output: both or no size option, shrinking `new_length`, `side=mid`, `mode=copy`, missing `infile`, checkpoint of an EB build (extra Header line, `make_test_chk.py --eb`), `outfile` = `infile` (input unchanged) | | |

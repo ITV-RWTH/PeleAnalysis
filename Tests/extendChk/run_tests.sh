@@ -159,6 +159,8 @@ expect_abort "new_length shrinks"           e3 infile=chk_in outfile=e3 new_leng
 expect_abort "side=mid"                     e4 infile=chk_in outfile=e4 side=mid add_fraction=0.5
 expect_abort "mode=copy"                    e5 infile=chk_in outfile=e5 mode=copy add_fraction=0.5
 expect_abort "missing infile"               e6 infile=no_such_chk outfile=e6 add_fraction=0.5
+python3 "$SCRIPT_DIR/make_test_chk.py" chk_eb --eb > /dev/null
+expect_abort "checkpoint of an EB build"    e7 infile=chk_eb outfile=e7 add_fraction=0.5
 if "$EXE" infile=chk_in outfile=chk_in add_fraction=0.5 > err_same.log 2>&1; then
     fail "outfile = infile — tool did not abort"
 elif diff -r chk_in chk_in_ref > /dev/null; then

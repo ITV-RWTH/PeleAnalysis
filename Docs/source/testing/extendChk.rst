@@ -56,7 +56,8 @@ ghost cells, ``Header`` lines and other files unchanged.
    * - MPI
      - Tests 1 and 6 on 4 ranks
      - Data identical to the serial output
-   * - 12--18
+   * - 12--19
      - Both or no size option, shrinking ``new_length``, ``side=mid``,
-       ``mode=copy``, missing ``infile``, ``outfile`` = ``infile``
+       ``mode=copy``, missing ``infile``, checkpoint of an EB build,
+       ``outfile`` = ``infile``
      - Tool aborts without output; input untouched

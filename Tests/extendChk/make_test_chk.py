@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write a small synthetic 2D PeleLMeX-style checkpoint for the extendChk tests.
 
-Usage: make_test_chk.py OUTDIR
+Usage: make_test_chk.py OUTDIR [--eb]
 
 Three levels (ref. ratio 2) on [0,1]x[0,2], 32x64 level-0 cells, with fine
 boxes touching the low and the high y boundary and the high x boundary.
@@ -16,7 +16,8 @@ Values are f = 1000*comp + 3*x + 7*y + 0.1*level at the cell centre or node
 (x, y), so every cell of a level has a unique value. The Header follows
 PeleLMeX (title, finest level, step, time, dt, dt_prev, prob_lo, prob_hi,
 BoxArrays, P_amb, typical values). A job-info file and an extra file in
-Level_0 check that other files are copied.
+Level_0 check that other files are copied. With --eb the Header has the
+additional line of checkpoints written by builds with embedded boundaries.
 """
 
 import os
@@ -93,10 +94,14 @@ def write_mf(levdir, lev, name, ncomp, ngrow, nodal):
 
 def main():
     out = sys.argv[1]
+    eb = "--eb" in sys.argv[2:]
     os.makedirs(out, exist_ok=True)
     nlev = len(GRIDS)
     with open(os.path.join(out, "Header"), "w") as h:
-        h.write(f"Checkpoint version: 1\n{nlev - 1}\n1234\n0.5\n1e-05\n1e-05\n")
+        h.write(f"Checkpoint version: 1\n{nlev - 1}\n1234\n")
+        if eb:
+            h.write(f"{nlev - 1}\n")  # finest level of the EB generation
+        h.write("0.5\n1e-05\n1e-05\n")
         h.write(f"{PROB_LO[0]} {PROB_LO[1]} \n{PROB_HI[0]} {PROB_HI[1]} \n")
         for boxes in GRIDS:
             h.write(f"({len(boxes)} 0\n")
