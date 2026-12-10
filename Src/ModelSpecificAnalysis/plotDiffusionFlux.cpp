@@ -1,16 +1,22 @@
+// Parallel backends marked "No" for this tool in the parallel-support table
+// (Docs/source/index.rst): it does not compile, crashes or gives wrong
+// results with them, so such builds are refused at compile time.
+#if defined(AMREX_USE_GPU)
+#error \
+  "plotDiffusionFlux does not support GPU builds (see the parallel-support table in Docs/source/index.rst). Build with USE_CUDA, USE_HIP and USE_SYCL set to FALSE."
+#endif
+
+#include <algorithm>
+#include <cstring>
 #include <string>
 #include <iostream>
 #include <memory>
 
 #include <AMReX_ParmParse.H>
 #include <AMReX_MultiFab.H>
-#include <AMReX_MultiFabUtil.H>
-#include <AMReX_DataServices.H>
 #include <AMReX_PlotFileUtil.H>
-#include <AMReX_VisMF.H>
-#include <AMReX_MLMG.H>
-#include <AMReX_MLPoisson.H>
 
+#include <analysis_util.H>
 #include <mechanism.H>
 #include <PelePhysics.H>
 
@@ -26,25 +32,21 @@ pele::physics::PeleParams<pele::physics::transport::TransParm<
 static void
 print_usage(int, char* argv[])
 {
-  std::cerr << "Usage:\n"
-            << "  " << argv[0] << " infile=FILE [OPTIONS]\n\n"
+  std::cerr
+    << "Usage:\n"
+    << "  " << argv[0] << " infile=FILE is_per=\"I I (I)\" [OPTIONS]\n\n"
 
-            << "Required arguments:\n"
-            << "  infile=FILE        AMReX plotfile\n\n"
+    << "Required arguments:\n"
+    << "  infile=FILE        AMReX plotfile\n"
+    << "  is_per=I I (I)     Periodicity per direction (must match the "
+    << "simulation)\n\n"
 
-            << "Options:\n"
-            << "  -h, --help         Show this help message\n\n"
-            << "Visit PeleAnalysis/Src/InputSamples for examples or refer to "
-            << "the documentation.\n";
+    << "Options:\n"
+    << "  -h, --help         Show this help message\n\n"
+    << "Visit PeleAnalysis/Src/InputSamples for examples or refer to "
+    << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -62,27 +64,17 @@ main(int argc, char* argv[])
 
     ParmParse pp;
 
-    if (pp.contains("verbose"))
-      AmrData::SetVerbose(true);
-
     std::string plotFileName;
     pp.get("infile", plotFileName);
-    DataServices::SetBatchMode();
-    Amrvis::FileType fileType(Amrvis::NEWPLT);
-
-    DataServices dataServices(plotFileName, fileType);
-    if (!dataServices.AmrDataOk()) {
-      DataServices::Dispatch(DataServices::ExitRequest, NULL);
-      // ^^^ this calls ParallelDescriptor::EndParallel() and exit()
-    }
-    AmrData& amrData = dataServices.AmrDataRef();
+    PlotFileData pf(plotFileName);
 
     trans_parms.initialize();
     const bool use_soret = trans_parms.host_parm().use_soret;
 
-    int finestLevel = amrData.FinestLevel();
+    int finestLevel = pf.finestLevel();
     pp.query("finestLevel", finestLevel);
-    int Nlev = finestLevel + 1;
+    finestLevel = std::min(finestLevel, pf.finestLevel());
+    const int Nlev = finestLevel + 1;
 
     // Auxiliary variables: names copied unchanged from input to output plotfile
     int nAuxVar = pp.countval("Aux_Variables");
@@ -91,32 +83,17 @@ main(int argc, char* argv[])
       pp.get("Aux_Variables", auxVar[ivar], ivar);
     }
 
-    // Domain boundaries for the gradients: periodic, else zero normal
-    // gradient (Neumann), which is also the correct symmetry condition for
-    // the scalars X and T
+    // Periodicity has no safe default: it must match the simulation. The
+    // other boundaries get a zero normal gradient (Neumann), which is also
+    // the correct symmetry condition for the scalars X and T
     Vector<int> is_per(AMREX_SPACEDIM, 0);
-    pp.queryarr("is_per", is_per, 0, AMREX_SPACEDIM);
+    pp.getarr("is_per", is_per, 0, AMREX_SPACEDIM);
 
-    int idYin = -1;
-    int idTin = -1;
-    int idRin = -1;
     Vector<std::string> spec_names;
     pele::physics::eos::speciesNames<pele::physics::PhysicsType::eos_type>(
       spec_names);
-    const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
-    const std::string spName = "Y(" + spec_names[0] + ")";
     const std::string TName = "temp";
     const std::string RName = "density";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == spName)
-        idYin = i;
-      if (plotVarNames[i] == TName)
-        idTin = i;
-      if (plotVarNames[i] == RName)
-        idRin = i;
-    }
-    if (idYin < 0 || idTin < 0 || idRin < 0)
-      Print() << "Cannot find required data in pltfile" << std::endl;
 
     // Input: Y, T, rho, aux vars
     const int idYlocal = 0;
@@ -132,6 +109,8 @@ main(int argc, char* argv[])
     const int nPhi = NUM_SPECIES + 1;
     const int idTphi = NUM_SPECIES; // T is the last field to differentiate
     const int nCompWork = idPhiwork + nPhi;
+    // T is only needed for the Soret term
+    const int nPhiGrad = use_soret ? nPhi : NUM_SPECIES;
 
     // Output: flux components of species n at n*AMREX_SPACEDIM + dir, aux vars
     const int idAuxOut = NUM_SPECIES * AMREX_SPACEDIM;
@@ -139,33 +118,30 @@ main(int argc, char* argv[])
 
     Vector<std::string> outNames(nCompOut);
     Vector<std::string> inNames(nCompIn);
-    Vector<int> destFillComps(nCompIn);
     const std::string dirNames[3] = {"x", "y", "z"};
     for (int i = 0; i < NUM_SPECIES; ++i) {
-      destFillComps[i] = idYlocal + i;
-      inNames[i] = "Y(" + spec_names[i] + ")";
+      inNames[idYlocal + i] = "Y(" + spec_names[i] + ")";
       for (int d = 0; d < AMREX_SPACEDIM; ++d) {
         outNames[i * AMREX_SPACEDIM + d] =
           "j_" + dirNames[d] + "(" + spec_names[i] + ")";
       }
     }
-    destFillComps[idTlocal] = idTlocal;
-    destFillComps[idRlocal] = idRlocal;
     inNames[idTlocal] = TName;
     inNames[idRlocal] = RName;
 
     // Auxiliary variables are read into the input MultiFab and appended,
     // unchanged, to the output plotfile after the computed fields
     for (int ivar = 0; ivar < nAuxVar; ++ivar) {
-      if (amrData.StateNumber(auxVar[ivar]) < 0) {
-        amrex::Abort("Unknown auxiliary variable name: " + auxVar[ivar]);
-      }
-      destFillComps[idAuxLocal + ivar] = idAuxLocal + ivar;
       inNames[idAuxLocal + ivar] = auxVar[ivar];
       outNames[idAuxOut + ivar] = auxVar[ivar];
     }
 
-    RealBox rb(&(amrData.ProbLo()[0]), &(amrData.ProbHi()[0]));
+    // Every input variable must be in the plotfile (aborts otherwise)
+    for (const auto& name : inNames) {
+      analysis_util::find_var_index(pf.varNames(), name);
+    }
+
+    RealBox rb(&(pf.probLo()[0]), &(pf.probHi()[0]));
     const int coord = 0;
     Vector<Geometry> geoms(Nlev);
     Vector<BoxArray> grids(Nlev);
@@ -177,18 +153,20 @@ main(int argc, char* argv[])
     const int nGrow = 1;
 
     for (int lev = 0; lev < Nlev; ++lev) {
-      grids[lev] = amrData.boxArray(lev);
-      dmap[lev] = DistributionMapping(grids[lev]);
-      geoms[lev] =
-        Geometry(amrData.ProbDomain()[lev], &rb, coord, &(is_per[0]));
+      grids[lev] = pf.boxArray(lev);
+      dmap[lev] = pf.DistributionMap(lev);
+      geoms[lev] = Geometry(pf.probDomain(lev), &rb, coord, &(is_per[0]));
       indata[lev].define(grids[lev], dmap[lev], nCompIn, nGrow);
+      indata[lev].setVal(0.0);
       work[lev].define(grids[lev], dmap[lev], nCompWork, nGrow);
       work[lev].setVal(0.0);
-      gradPhi[lev].define(grids[lev], dmap[lev], nPhi * AMREX_SPACEDIM, 0);
+      gradPhi[lev].define(grids[lev], dmap[lev], nPhiGrad * AMREX_SPACEDIM, 0);
       outdata[lev].reset(new MultiFab(grids[lev], dmap[lev], nCompOut, 0));
 
       Print() << "Reading data for level " << lev << std::endl;
-      amrData.FillVar(indata[lev], lev, inNames, destFillComps);
+      for (int n = 0; n < nCompIn; ++n) {
+        MultiFab::Copy(indata[lev], pf.get(lev, inNames[n]), 0, n, 1, 0);
+      }
       Print() << "Data has been read for level " << lev << std::endl;
 
       // Plotfile data are in MKS, PelePhysics transport works in CGS:
@@ -243,61 +221,14 @@ main(int argc, char* argv[])
       work[lev].FillBoundary(idPhiwork, nPhi, geoms[lev].periodicity());
     }
 
-    // Composite cell-centered gradients of X_n and T via MLMG, one field at a
-    // time, exactly as in grad.cpp (coarse-fine consistent)
-    std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-    std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-      if (is_per[idim] == 1) {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-      } else {
-        lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
-      }
-    }
-    LPInfo info;
-    info.setAgglomeration(1);
-    info.setConsolidation(1);
-    info.setMetricTerm(false);
-    info.setMaxCoarseningLevel(0);
-
-    // T is only needed for the Soret term
-    const int nPhiGrad = use_soret ? nPhi : NUM_SPECIES;
-    for (int c = 0; c < nPhiGrad; ++c) {
-      Print() << "Computing gradient " << c + 1 << "/" << nPhiGrad
-              << std::endl;
-      MLPoisson poisson({geoms}, {grids}, {dmap}, info);
-      poisson.setMaxOrder(4);
-      poisson.setDomainBC(lo_bc, hi_bc);
-
-      Vector<Array<MultiFab, AMREX_SPACEDIM>> faceGrad(Nlev);
-      Vector<std::unique_ptr<MultiFab>> phi;
-      Vector<MultiFab> laps;
-      for (int lev = 0; lev < Nlev; ++lev) {
-        for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-          faceGrad[lev][idim].define(
-            amrex::convert(grids[lev], IntVect::TheDimensionVector(idim)),
-            dmap[lev], 1, 0);
-        }
-        phi.push_back(std::make_unique<MultiFab>(
-          work[lev], amrex::make_alias, idPhiwork + c, 1));
-        poisson.setLevelBC(lev, phi[lev].get());
-        laps.emplace_back(grids[lev], dmap[lev], 1, 1);
-      }
-
-      MLMG mlmg(poisson);
-      mlmg.apply(GetVecOfPtrs(laps), GetVecOfPtrs(phi));
-      mlmg.getFluxes(
-        GetVecOfArrOfPtrs(faceGrad), GetVecOfPtrs(phi),
-        MLMG::Location::FaceCenter);
-
-      for (int lev = 0; lev < Nlev; ++lev) {
-        MultiFab gradAlias(
-          gradPhi[lev], amrex::make_alias, c * AMREX_SPACEDIM, AMREX_SPACEDIM);
-        average_face_to_cellcenter(
-          gradAlias, 0, GetArrOfConstPtrs(faceGrad[lev]));
-        gradAlias.mult(-1.0); // MLPoisson flux is -grad(phi)
-      }
-    }
+    // Composite cell-centered gradients of X_n and T (coarse-fine
+    // consistent). X and T are scalars, so they are even at symmetry planes
+    // whatever sym_dir or odd_dir are set to
+    Print() << "Computing the gradients of " << nPhiGrad << " fields"
+            << std::endl;
+    const Vector<IntVect> evenParity(nPhiGrad, IntVect(0));
+    analysis_util::gradient(
+      work, geoms, idPhiwork, nPhiGrad, gradPhi, &evenParity);
 
     // j_i = -rhoD_i grad(X_i) [- rhoD_i chi_i grad(T)/T], then the
     // mass-conserving correction j_i -= Y_i sum_k j_k (as PeleLMeX does)
@@ -345,22 +276,20 @@ main(int argc, char* argv[])
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
-    std::string outfile(getFileRoot(plotFileName) + "_J");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_J");
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
     Vector<IntVect> refRatios(Nlev - 1);
     for (int lev = 0; lev < Nlev - 1; ++lev) {
-      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+      refRatios[lev] = IntVect(pf.refRatio(lev));
     }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
-      amrData.Time(), isteps, refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, pf.time(),
+      isteps, refRatios);
   }
   Finalize();
   return 0;

@@ -40,6 +40,10 @@ TINY_PROFILE = FALSE
 
 CEXE_sources += $(EBASE).cpp
 
+ifeq ($(EBASE),$(filter $(EBASE), plotDiffusionFlux)) # add targets that need utils as space-separated list
+   USE_UTILS = TRUE
+endif
+
 Eos_Model       = Fuego
 Chemistry_Model = drm19
 Transport_Model = Simple

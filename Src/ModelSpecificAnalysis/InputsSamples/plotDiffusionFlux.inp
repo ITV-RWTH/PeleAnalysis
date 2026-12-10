@@ -13,7 +13,7 @@ n_files = 64                               # DEF: AMReX default; max number of p
 finestLevel = 2                            # DEF: finest level in file; Finest AMR level to process
 
 #------------------- Gradient boundaries --------------------------------------------------
-is_per = 1 1 0                             # DEF: 0 0 0; periodic directions
+is_per = 1 1 0                             # Required, periodic directions (must match the simulation)
                                            # (else zero normal gradient, also right at symmetry planes)
 
 #------------------- Transport ------------------------------------------------------------
@@ -21,6 +21,3 @@ is_per = 1 1 0                             # DEF: 0 0 0; periodic directions
 
 #------------------- Auxiliary variables --------------------------------------------------
 Aux_Variables = density                    # DEF: ""; variable names copied unchanged to output
-
-#------------------- Additional Flags -----------------------------------------------------
-# verbose                                  # Uncomment to enable verbose AMReX data loading output
