@@ -163,6 +163,11 @@ General tools (``Src``)
      - ✅
      - ❌
      - R
+   * - :doc:`extendChk <analysis/extendChk>`
+     - ➖
+     - ✅
+     - ❌
+     - R
    * - :doc:`favreAvgPlotfiles <analysis/favreAvgPlotfiles>`
      - ✅
      - ✅
@@ -426,6 +431,7 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
    analysis/diffPlts
    analysis/dumpFABslice
    analysis/enstrophy
+   analysis/extendChk
    analysis/favreAvgPlotfiles
    analysis/filterPlt
    analysis/flattenAMRFile

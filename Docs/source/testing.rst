@@ -52,6 +52,11 @@ Available suites
      - 49 assertions; exact data comparison; batches of plotfiles; header
        versions, 32/64 bit, verbatim copy of extra content; 3D serial + MPI
        (2 and 4 ranks)
+   * - :doc:`extendChk <testing/extendChk>`
+     - Extending the domain of a PeleLMeX checkpoint
+     - 19 assertions; every cell checked against the original; both sides,
+       extrude and duplicate, x and y, cell-centred and nodal data with ghost
+       cells; abort paths; 2D serial + MPI (4 ranks)
 
 .. toctree::
    :hidden:
@@ -61,6 +66,7 @@ Available suites
    testing/stream
    testing/isosurface
    testing/repackPlt
+   testing/extendChk
 
 Adding a new suite
 ##################
