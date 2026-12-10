@@ -47,7 +47,7 @@ odd or even, and whether that choice came from its name or from ``odd_dir``.
 value is used in every direction: ``1`` treats ``gradVar`` as odd at the
 symmetry planes of that direction, ``0`` as even. Use it for variables the name
 list does not cover, e.g. a diffusion flux component ``j_x(H2)`` at a plane
-normal to x (``odd_dir = 1 0``), or to force a name-matched variable back to
+normal to x (``odd_dir = 1 0 0``), or to force a name-matched variable back to
 even. ``odd_dir`` only acts where ``sym_dir = 1``; a ``1`` in a direction
 without a symmetry plane is ignored with a warning.
 
