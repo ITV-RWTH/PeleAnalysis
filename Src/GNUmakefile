@@ -38,6 +38,7 @@ USE_EB        = FALSE
 #EBASE   = curvature
 #EBASE   = diffPlts
 #EBASE   = dumpFABslice
+#EBASE   = extendChk
 #EBASE   = enstrophy
 #EBASE   = favreAvgPlotfiles
 #EBASE   = filterPlt

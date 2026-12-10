@@ -1,0 +1,25 @@
+# Example input file for extendChk (extend the domain of a PeleLMeX checkpoint)
+# Every MultiFab of every level keeps its data in the original domain; the added
+# cells are filled with the boundary values (extrude) or a periodic copy of the
+# domain (duplicate). Restart PeleLMeX from outfile with amr.n_cell and
+# geometry.prob_lo/prob_hi as printed by the tool.
+
+#------------------- IO CONTROL -----------------------------------------------------------
+infile      = chk33000                     # PeleLMeX checkpoint to extend
+outfile     = chk33000_ext                 # Extended checkpoint (must differ from infile)
+
+#------------------- EXTENSION ------------------------------------------------------------
+dir         = 1                            # DEF: AMREX_SPACEDIM-1; Direction to extend
+side        = hi                           # [lo, hi], DEF: hi; Side of the domain to extend
+mode        = extrude                      # [extrude, duplicate], DEF: extrude; Fill of the new cells
+add_fraction = 1.0                         # Fraction of the current length to add, or
+# new_length = 0.4622                      # new domain length in dir (give exactly one)
+
+#------------------- GRID -----------------------------------------------------------------
+ref_ratio       = 2                        # DEF: 2; One value or one per level, as amr.ref_ratio
+blocking_factor = 16                       # DEF: 8; Level-0 cells added are a multiple of this
+max_grid_size   = 64                       # DEF: 32; Max size of the added boxes
+is_per          = 1 0                      # DEF: 0 0; Periodicity, used to fill ghost cells
+
+#------------------- Additional Flags -----------------------------------------------------
+# verbose = 1                              # DEF: 0; Print progress information
