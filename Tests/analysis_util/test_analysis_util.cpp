@@ -509,6 +509,80 @@ static void group_integrate()
 }
 
 // ---------------------------------------------------------------------------
+// Group 6: gradient parity at a symmetry plane
+// ---------------------------------------------------------------------------
+// Sets sym_dir in ParmParse and leaves it set, so keep this group last.
+static void group_gradient_parity()
+{
+    amrex::Print() << "\n=== Group 6: gradient parity at symmetry planes ===\n";
+
+    // Symmetry planes at x = 0 and x = 1; non-periodic everywhere
+    IntVect lo(AMREX_D_DECL(0,0,0)), hi(AMREX_D_DECL(15,7,7));
+    Box domain(lo, hi);
+    BoxArray ba(domain);
+    DistributionMapping dm(ba);
+    RealBox rb({AMREX_D_DECL(0.0,0.0,0.0)}, {AMREX_D_DECL(1.0,0.5,0.5)});
+    const int ip[AMREX_SPACEDIM] = {0};
+    Geometry geom(domain, &rb, 0, ip);
+    const Real dx = geom.CellSize(0);
+
+    {
+        ParmParse pp;
+        pp.addarr("sym_dir", std::vector<int>{AMREX_D_DECL(1, 0, 0)});
+    }
+
+    // comp 0: f = x, odd about x = 0 (zero on the plane, gradient 1)
+    // comp 1: f = x^2, even about x = 0 (zero gradient on the plane)
+    Vector<MultiFab> mf(1);
+    mf[0].define(ba, dm, 2, 1);
+    for (MFIter mfi(mf[0]); mfi.isValid(); ++mfi) {
+        const Box bx = mfi.growntilebox();
+        auto const& a = mf[0].array(mfi);
+        amrex::LoopOnCpu(bx, [&](int i, int j, int k) {
+            const Real x = (i + 0.5) * dx;
+            a(i, j, k, 0) = x;
+            a(i, j, k, 1) = x * x;
+        });
+    }
+
+    // df/dx in the cell next to the x = 0 plane, away from the y/z walls
+    auto dfdx_first_cell = [&](const Vector<MultiFab>& g, int comp) {
+        const IntVect iv(AMREX_D_DECL(0, 3, 3));
+        Real val = 0.0;
+        for (MFIter mfi(g[0]); mfi.isValid(); ++mfi) {
+            if (mfi.validbox().contains(iv)) {
+                val = g[0].const_array(mfi)(iv, comp * AMREX_SPACEDIM + 0);
+            }
+        }
+        ParallelDescriptor::ReduceRealSum(val);
+        return val;
+    };
+
+    // T-GRAD-1/2: per-component parity in one call
+    {
+        Vector<MultiFab> grad(1);
+        grad[0].define(ba, dm, 2 * AMREX_SPACEDIM, 0);
+        const Vector<IntVect> odd_dirs = {IntVect(AMREX_D_DECL(1, 0, 0)),
+                                          IntVect(AMREX_D_DECL(0, 0, 0))};
+        analysis_util::gradient(mf, {geom}, 0, 2, grad, &odd_dirs);
+        ASSERT_NEAR("T-GRAD-1 odd field, odd_dirs", dfdx_first_cell(grad, 0),
+                    1.0, 1e-10);
+        ASSERT_NEAR("T-GRAD-2 even field, odd_dirs", dfdx_first_cell(grad, 1),
+                    dx, 1e-10);
+    }
+
+    // T-GRAD-3: without odd_dirs (and no odd_dir input) every field is even,
+    // so the odd field gets a zero gradient on the plane: (0 + 1) / 2
+    {
+        Vector<MultiFab> grad(1);
+        grad[0].define(ba, dm, AMREX_SPACEDIM, 0);
+        analysis_util::gradient(mf, {geom}, 0, 1, grad);
+        ASSERT_NEAR("T-GRAD-3 default parity is even", dfdx_first_cell(grad, 0),
+                    0.5, 1e-10);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Abort-path entry point (for subprocess tests in the shell script)
 // ---------------------------------------------------------------------------
 static void run_abort_test(const std::string& test_name)
@@ -566,6 +640,7 @@ int main(int argc, char* argv[])
         group_mef_io(run_dir);
         group_get_covered_mf();
         group_integrate();
+        group_gradient_parity(); // sets sym_dir: keep last
 
         amrex::Print() << "\n========================================\n";
         amrex::Print() << "  PASSED: " << s_pass << "\n";
