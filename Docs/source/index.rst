@@ -351,6 +351,11 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
      - ✅
      - ❌
      - R
+   * - :doc:`plotDiffusionFlux <modelSpecific/plotDiffusionFlux>`
+     - ✅
+     - ✅
+     - ❌
+     - S
    * - :doc:`plotDisplacementSpeed <modelSpecific/plotDisplacementSpeed>`
      - ✅
      - ✅
@@ -459,6 +464,7 @@ Model-specific tools (``Src/ModelSpecificAnalysis``)
    :caption: Model Specific:
 
    modelSpecific/computeMixtureFraction
+   modelSpecific/plotDiffusionFlux
    modelSpecific/plotDisplacementSpeed
    modelSpecific/plotQPD
    modelSpecific/plotTransportCoeff
