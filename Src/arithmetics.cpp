@@ -74,7 +74,8 @@ main(int argc, char* argv[])
         oper == "divide",
       "operator must be one of: add, subtract, multiply, divide");
 
-    std::string outfileName(analysis_util::get_file_root(infileName) + "_" + oper);
+    std::string outfileName(
+      analysis_util::get_file_root(infileName) + "_" + oper);
     pp.query("outfile", outfileName);
 
     int checkDivByZero = 1;

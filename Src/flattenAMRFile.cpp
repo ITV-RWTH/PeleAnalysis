@@ -46,7 +46,8 @@ main(int argc, char* argv[])
     pp.query("verbose", verbose);
     std::string plotFileName;
     pp.get("infile", plotFileName);
-    std::string outfile(analysis_util::get_file_root(plotFileName) + "_flatten");
+    std::string outfile(
+      analysis_util::get_file_root(plotFileName) + "_flatten");
     pp.query("output_file", outfile);
     int output_level = 0;
     pp.query("output_level", output_level);
