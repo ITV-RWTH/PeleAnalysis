@@ -325,8 +325,8 @@ main(int argc, char* argv[])
       refRatios[lev] = IntVect{AMREX_D_DECL(rr, rr, rr)};
     }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;

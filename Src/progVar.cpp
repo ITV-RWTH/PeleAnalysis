@@ -266,10 +266,14 @@ main(int argc, char* argv[])
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
-    Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    // Refinement ratios of the input plotfile
+    Vector<IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;

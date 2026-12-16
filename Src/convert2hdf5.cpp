@@ -99,7 +99,11 @@ main(int argc, char* argv[])
     std::string outfile(analysis_util::get_file_root(plotFileName) + "_hdf5");
     amrex::Print() << "Writing new data to " << outfile << std::endl;
     amrex::Vector<int> isteps(Nlev, 0);
-    amrex::Vector<amrex::IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    // Refinement ratios of the input plotfile
+    amrex::Vector<amrex::IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = amrex::IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfileHDF5SingleDset(
       outfile, Nlev, amrex::GetVecOfConstPtrs(fileData), plotVarNames, geoms,
       amrData.Time(), isteps, refRatios, hdf5_compression);
