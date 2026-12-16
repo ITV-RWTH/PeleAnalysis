@@ -15,6 +15,7 @@
 #include <AMReX_DataServices.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -42,13 +43,6 @@ print_usage(int, char* argv[])
   std::cerr << "\t     printSource=int Set to 0 to skip computing and writing "
                "the source term I_R(<outname>) [DEF->1]\n";
   exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -265,7 +259,7 @@ main(int argc, char* argv[])
       }
     }
 
-    std::string outfile(getFileRoot(plotFileName) + outsuffix);
+    std::string outfile(analysis_util::get_file_root(plotFileName) + outsuffix);
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
     int n_files = amrex::VisMF::GetNOutFiles();

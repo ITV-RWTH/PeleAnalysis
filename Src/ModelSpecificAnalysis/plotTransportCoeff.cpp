@@ -22,6 +22,7 @@
 #include <PelePhysics.H>
 // m2c/c2m below; on SYCL builds PelePhysics.H does not pull this in
 #include <Utilities.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 namespace m2c = pele::physics::utilities::mks2cgs;
@@ -47,13 +48,6 @@ print_usage(int, char* argv[])
             << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -240,7 +234,7 @@ main(int argc, char* argv[])
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
-    std::string outfile(getFileRoot(plotFileName) + "_D");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_D");
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
     int n_files = amrex::VisMF::GetNOutFiles();

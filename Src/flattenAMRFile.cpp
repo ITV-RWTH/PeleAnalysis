@@ -3,6 +3,7 @@
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
 #include <PltFileManager.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -26,13 +27,6 @@ print_usage(int, char* argv[])
   std::exit(1);
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {
@@ -52,7 +46,7 @@ main(int argc, char* argv[])
     pp.query("verbose", verbose);
     std::string plotFileName;
     pp.get("infile", plotFileName);
-    std::string outfile(getFileRoot(plotFileName) + "_flatten");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_flatten");
     pp.query("output_file", outfile);
     int output_level = 0;
     pp.query("output_level", output_level);

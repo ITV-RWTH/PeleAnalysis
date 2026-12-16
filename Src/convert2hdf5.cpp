@@ -7,6 +7,7 @@
 #include <AMReX_ParmParse.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_PlotFileUtilHDF5.H>
+#include <analysis_util.H>
 
 static void
 print_usage(int, char* argv[])
@@ -24,13 +25,6 @@ print_usage(int, char* argv[])
             << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = amrex::Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -102,7 +96,7 @@ main(int argc, char* argv[])
     // Write the results
     std::string hdf5_compression{"ZLIB@9"};
     pp.query("hdf5_compression", hdf5_compression);
-    std::string outfile(getFileRoot(plotFileName) + "_hdf5");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_hdf5");
     amrex::Print() << "Writing new data to " << outfile << std::endl;
     amrex::Vector<int> isteps(Nlev, 0);
     amrex::Vector<amrex::IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});

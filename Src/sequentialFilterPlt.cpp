@@ -12,6 +12,7 @@
 #include <AMReX_FillPatchUtil.H>
 #include <PltFileManager.H>
 #include <PltFileManagerBCFill.H>
+#include <analysis_util.H>
 
 namespace {
 
@@ -58,13 +59,6 @@ print_usage(int, char* argv[])
     << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = amrex::Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 amrex::IntVect
@@ -181,7 +175,7 @@ main(int argc, char** argv)
   pp.query("interp_type", interp_type);
   pp.query("max_grid_size", max_grid_size);
 
-  std::string outfile(getFileRoot(infile) + "_filtered");
+  std::string outfile(analysis_util::get_file_root(infile) + "_filtered");
   pp.query("outfile", outfile);
 
   // Cap the number of plotfile data files via the n_files option (AMReX)

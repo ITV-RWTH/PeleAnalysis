@@ -82,7 +82,11 @@ USE_EB        = FALSE
 
 CEXE_sources += $(EBASE).cpp
 
-ifeq ($(EBASE),$(filter $(EBASE), template favreAvgPlotfiles qCriterion enstrophy)) # add targets that need utils as space-separated list
+# Targets that need Tools/Util (analysis_util), as a space-separated list
+UTILS_TARGETS = template favreAvgPlotfiles qCriterion enstrophy arithmetics \
+                avgToPlane convert2hdf5 curvature filterPlt flattenAMRFile grad \
+                optimalEstimatorInfer progVar sequentialFilterPlt
+ifeq ($(EBASE),$(filter $(EBASE), $(UTILS_TARGETS)))
    USE_UTILS = TRUE
 endif
 

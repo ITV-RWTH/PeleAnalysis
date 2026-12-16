@@ -40,7 +40,10 @@ TINY_PROFILE = FALSE
 
 CEXE_sources += $(EBASE).cpp
 
-ifeq ($(EBASE),$(filter $(EBASE), plotDiffusionFlux)) # add targets that need utils as space-separated list
+# Targets that need Tools/Util (analysis_util), as a space-separated list
+UTILS_TARGETS = plotDiffusionFlux computeMixtureFraction plotDisplacementSpeed \
+                plotTYtoLe plotTransportCoeff plotXtoY plotYtoX testTsolve
+ifeq ($(EBASE),$(filter $(EBASE), $(UTILS_TARGETS)))
    USE_UTILS = TRUE
 endif
 

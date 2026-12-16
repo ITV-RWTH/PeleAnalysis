@@ -41,13 +41,6 @@ print_usage(int, char* argv[])
   std::exit(1);
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {
@@ -360,7 +353,7 @@ main(int argc, char* argv[])
     nnames[idQ] = "Q";
     nnames[idQNorm] = "Q_norm";
 
-    std::string outfile(getFileRoot(infile) + "_qCriterion");
+    std::string outfile(analysis_util::get_file_root(infile) + "_qCriterion");
     pp.query("outfile", outfile);
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
