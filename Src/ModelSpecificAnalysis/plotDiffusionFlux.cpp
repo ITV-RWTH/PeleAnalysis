@@ -32,19 +32,19 @@ pele::physics::PeleParams<pele::physics::transport::TransParm<
 static void
 print_usage(int, char* argv[])
 {
-  std::cerr
-    << "Usage:\n"
-    << "  " << argv[0] << " infile=FILE is_per=\"I I (I)\" [OPTIONS]\n\n"
+  std::cerr << "Usage:\n"
+            << "  " << argv[0]
+            << " infile=FILE is_per=\"I I (I)\" [OPTIONS]\n\n"
 
-    << "Required arguments:\n"
-    << "  infile=FILE        AMReX plotfile\n"
-    << "  is_per=I I (I)     Periodicity per direction (must match the "
-    << "simulation)\n\n"
+            << "Required arguments:\n"
+            << "  infile=FILE        AMReX plotfile\n"
+            << "  is_per=I I (I)     Periodicity per direction (must match the "
+            << "simulation)\n\n"
 
-    << "Options:\n"
-    << "  -h, --help         Show this help message\n\n"
-    << "Visit PeleAnalysis/Src/InputSamples for examples or refer to "
-    << "the documentation.\n";
+            << "Options:\n"
+            << "  -h, --help         Show this help message\n\n"
+            << "Visit PeleAnalysis/Src/InputSamples for examples or refer to "
+            << "the documentation.\n";
 
   std::exit(1);
 }
@@ -236,8 +236,7 @@ main(int argc, char* argv[])
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
 #endif
-      for (MFIter mfi(*outdata[lev], TilingIfNotGPU()); mfi.isValid();
-           ++mfi) {
+      for (MFIter mfi(*outdata[lev], TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         const Box& bx = mfi.tilebox();
         auto const& Y_a = indata[lev].const_array(mfi, idYlocal);
         auto const& T_a = indata[lev].const_array(mfi, idTlocal);
