@@ -25,7 +25,7 @@ USE_EB        = FALSE
 
 # Executable
 # Uncomment the desired exec
-#EBASE   = template
+EBASE   = template
 #EBASE   = amrToFE
 #EBASE   = arithmetics
 #EBASE   = avgPlotfiles
