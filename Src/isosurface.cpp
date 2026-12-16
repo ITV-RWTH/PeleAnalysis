@@ -10,6 +10,7 @@
 #include <AMReX_FillPatchUtil.H>
 #include <AMReX_VisMF.H>
 #include "makelevelset3.h"
+#include <analysis_util.H>
 
 // The surface extraction, the distance function and the output are host loops
 // over the plotfile data, which lives in device memory on GPU builds.
@@ -1823,9 +1824,7 @@ main(int argc, char* argv[])
         }
       }
       // Cap the number of plotfile data files via the n_files option (AMReX)
-      int n_files = amrex::VisMF::GetNOutFiles();
-      pp.query("n_files", n_files);
-      amrex::VisMF::SetNOutFiles(n_files);
+      analysis_util::set_plot_nfiles();
 
       WriteMultiLevelPlotfile(
         outfile, Nlev, ptrs, {"distance"}, geoms, time, levelSteps, refRatio);

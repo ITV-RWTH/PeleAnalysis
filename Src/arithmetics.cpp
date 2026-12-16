@@ -189,9 +189,7 @@ main(int argc, char* argv[])
     }
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfileName << std::endl;
     Vector<int> isteps(Nlev, 0);

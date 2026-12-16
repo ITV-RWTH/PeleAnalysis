@@ -7,6 +7,7 @@
 #include <AMReX_MultiFabUtil.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -168,9 +169,7 @@ main(int argc, char* argv[])
 
   // write pltfile
   // Cap the number of plotfile data files via the n_files option (AMReX)
-  int n_files = amrex::VisMF::GetNOutFiles();
-  pp.query("n_files", n_files);
-  amrex::VisMF::SetNOutFiles(n_files);
+  analysis_util::set_plot_nfiles();
 
   Vector<int> isteps(Nlev, 0);
   Vector<IntVect> refRatios(Nlev - 1);

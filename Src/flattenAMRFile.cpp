@@ -93,9 +93,7 @@ main(int argc, char* argv[])
       Print() << " Writting data \n";
     }
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     WriteSingleLevelPlotfile(
       outfile, output, plt_vars, geom, pltData.getTime(), 0);

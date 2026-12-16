@@ -17,6 +17,7 @@
 #include <AMReX_Print.H>
 
 #include "H5Cpp.h"
+#include <analysis_util.H>
 
 using namespace amrex;
 using namespace H5;
@@ -375,9 +376,7 @@ main(int argc, char* argv[])
     read_fields(file, mesh, vars, data);
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing " << outfile << "...\n";
     WriteSingleLevelPlotfile(outfile, data, vars, geom, time, 0);

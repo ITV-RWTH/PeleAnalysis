@@ -85,7 +85,9 @@ CEXE_sources += $(EBASE).cpp
 # Targets that need Tools/Util (analysis_util), as a space-separated list
 UTILS_TARGETS = template favreAvgPlotfiles qCriterion enstrophy arithmetics \
                 avgToPlane convert2hdf5 curvature filterPlt flattenAMRFile grad \
-                optimalEstimatorInfer progVar sequentialFilterPlt
+                optimalEstimatorInfer progVar sequentialFilterPlt avgPlotfiles \
+                ciao2plt combinePlts diffPlts generateTestPlt isosurface \
+                makePlotfile regridPlt
 ifeq ($(EBASE),$(filter $(EBASE), $(UTILS_TARGETS)))
    USE_UTILS = TRUE
 endif
