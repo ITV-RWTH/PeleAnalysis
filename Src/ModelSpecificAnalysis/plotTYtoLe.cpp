@@ -92,9 +92,6 @@ main(int argc, char* argv[])
       pp.get("Aux_Variables", auxVar[ivar], ivar);
     }
 
-    int idYin = -1;
-    int idTin = -1;
-    int idRin = -1;
     Vector<std::string> spec_names;
     pele::physics::eos::speciesNames<pele::physics::PhysicsType::eos_type>(
       spec_names);
@@ -102,16 +99,10 @@ main(int argc, char* argv[])
     const std::string spName = "Y(" + spec_names[0] + ")";
     const std::string TName = "temp";
     const std::string RName = "density";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == spName)
-        idYin = i;
-      if (plotVarNames[i] == TName)
-        idTin = i;
-      if (plotVarNames[i] == RName)
-        idRin = i;
+    // Required variables must be in the plotfile (aborts otherwise)
+    for (const auto& name : {spName, TName, RName}) {
+      analysis_util::find_var_index(plotVarNames, name);
     }
-    if (idYin < 0 || idTin < 0 || idRin < 0)
-      Print() << "Cannot find required data in pltfile" << std::endl;
 
     const int idLeout = 0;
     const int idAuxLocal = NUM_SPECIES + 2;     // aux vars start here in input

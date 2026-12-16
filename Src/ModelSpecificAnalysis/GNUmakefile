@@ -42,7 +42,7 @@ CEXE_sources += $(EBASE).cpp
 
 # Targets that need Tools/Util (analysis_util), as a space-separated list
 UTILS_TARGETS = plotDiffusionFlux computeMixtureFraction plotDisplacementSpeed \
-                plotTYtoLe plotTransportCoeff plotXtoY plotYtoX testTsolve
+                plotTYtoLe plotTransportCoeff plotXtoY plotYtoX testTsolve plotQPD
 ifeq ($(EBASE),$(filter $(EBASE), $(UTILS_TARGETS)))
    USE_UTILS = TRUE
 endif

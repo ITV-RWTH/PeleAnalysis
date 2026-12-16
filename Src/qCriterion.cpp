@@ -87,22 +87,16 @@ main(int argc, char* argv[])
     const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
     RealBox rb(&(amrData.ProbLo()[0]), &(amrData.ProbHi()[0]));
 
-    int ID_VEL_X = -1, ID_VEL_Y = -1, ID_VEL_Z = -1;
-    std::string gradVar_vel_x = "x_velocity";
-    std::string gradVar_vel_y = "y_velocity";
-    std::string gradVar_vel_z = "z_velocity";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == gradVar_vel_x)
-        ID_VEL_X = i;
-      else if (plotVarNames[i] == gradVar_vel_y)
-        ID_VEL_Y = i;
-      else if (plotVarNames[i] == gradVar_vel_z)
-        ID_VEL_Z = i;
-    }
-    if (ID_VEL_X == -1 || ID_VEL_Y == -1 || ID_VEL_Z == -1) {
-      std::cerr
-        << "At least one velocity component was not found in the plt-file!\n";
-    }
+    // Velocity components (aborts if one is missing)
+    const std::string gradVar_vel_x = "x_velocity";
+    const std::string gradVar_vel_y = "y_velocity";
+    const std::string gradVar_vel_z = "z_velocity";
+    const int ID_VEL_X =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_x);
+    const int ID_VEL_Y =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_y);
+    const int ID_VEL_Z =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_z);
 
     // Auxiliary variables
     nAuxVar = pp.countval("Aux_Variables");
