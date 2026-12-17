@@ -60,13 +60,6 @@ parseTitle(std::istream& is)
   return line;
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 struct Edge
 {
   Edge(int aL, int aR) noexcept : mL(aL), mR(aR) {}

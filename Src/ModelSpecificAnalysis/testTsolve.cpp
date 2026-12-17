@@ -19,6 +19,7 @@
 
 #include <mechanism.H>
 #include <PelePhysics.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -48,13 +49,6 @@ print_usage(int, char* argv[])
     << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -98,8 +92,6 @@ main(int argc, char* argv[])
       pp.get("Aux_Variables", auxVar[ivar], ivar);
     }
 
-    int idYin = -1;
-    int idTin = -1;
     Vector<std::string> spec_names;
     pele::physics::eos::speciesNames<pele::physics::PhysicsType::eos_type>(
       spec_names);
@@ -107,14 +99,10 @@ main(int argc, char* argv[])
     const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
     const std::string spName = "Y(" + spec_names[0] + ")";
     const std::string TName = "temp";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == spName)
-        idYin = i;
-      if (plotVarNames[i] == TName)
-        idTin = i;
+    // Required variables must be in the plotfile (aborts otherwise)
+    for (const auto& name : {spName, TName}) {
+      analysis_util::find_var_index(plotVarNames, name);
     }
-    if (idYin < 0 || idTin < 0)
-      Print() << "Cannot find required data in pltfile" << std::endl;
 
     const int idTout = 0;
     const int iddTout = idTout + 1;
@@ -194,7 +182,7 @@ main(int argc, char* argv[])
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
-    std::string outfile(getFileRoot(plotFileName) + "_T");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_T");
 
     // NOTE: testTsolve uses the legacy WritePlotFile writer (one file per
     // rank), so the n_files option does not apply here.

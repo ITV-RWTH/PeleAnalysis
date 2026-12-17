@@ -22,6 +22,7 @@
 #include <PelePhysics.H>
 // m2c below; on SYCL builds PelePhysics.H does not pull this in
 #include <Utilities.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 using namespace mech_util;
@@ -57,13 +58,6 @@ struct ELIcompare
   }
 };
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {
@@ -98,24 +92,15 @@ main(int argc, char* argv[])
     pp.query("finestLevel", finestLevel);
     int Nlev = finestLevel + 1;
 
-    int idXin = -1;
-    int idTin = -1;
-    int idRin = -1;
     Vector<std::string> spec_names = GetSpecNames();
     const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
     const std::string spName = "X(" + spec_names[0] + ")";
     const std::string TName = "temp";
     const std::string RName = "density";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == spName)
-        idXin = i;
-      if (plotVarNames[i] == TName)
-        idTin = i;
-      if (plotVarNames[i] == RName)
-        idRin = i;
+    // Required variables must be in the plotfile (aborts otherwise)
+    for (const auto& name : {spName, TName, RName}) {
+      analysis_util::find_var_index(plotVarNames, name);
     }
-    if (idXin < 0 || idTin < 0 || idRin < 0)
-      Print() << "Cannot find required data in pltfile" << std::endl;
 
     int nspecies = NumSpecies();
     int nreactions = NumReactions();

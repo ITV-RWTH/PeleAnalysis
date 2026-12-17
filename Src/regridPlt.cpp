@@ -6,6 +6,7 @@
 #include <AMReX_DataServices.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -29,13 +30,6 @@ print_usage(int, char* argv[])
             << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -151,9 +145,7 @@ main(int argc, char* argv[])
     }
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     WriteMultiLevelPlotfile(
       outfile, Nlev, dat, names, geoms, amrData.Time(), levelSteps, refRatio);

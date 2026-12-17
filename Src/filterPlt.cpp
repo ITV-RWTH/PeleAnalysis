@@ -11,6 +11,7 @@
 #include <Filter.H>
 #include <PltFileManager.H>
 #include <PltFileManagerBCFill.H>
+#include <analysis_util.H>
 
 static void
 print_usage(int, char* argv[])
@@ -30,13 +31,6 @@ print_usage(int, char* argv[])
     << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = amrex::Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -212,12 +206,10 @@ main(int argc, char** argv)
   amrex::Print() << "Done!" << std::endl;
 
   amrex::Print() << "Saving filtered data..." << std::endl;
-  std::string outfile(getFileRoot(infile) + "_filtered");
+  std::string outfile(analysis_util::get_file_root(infile) + "_filtered");
 
   // Cap the number of plotfile data files via the n_files option (AMReX)
-  int n_files = amrex::VisMF::GetNOutFiles();
-  pp.query("n_files", n_files);
-  amrex::VisMF::SetNOutFiles(n_files);
+  analysis_util::set_plot_nfiles();
 
   amrex::WriteMultiLevelPlotfile(
     outfile, Nlev, amrex::GetVecOfConstPtrs(outdata), variableNames,

@@ -41,13 +41,6 @@ print_usage(int, char* argv[])
   std::exit(1);
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {
@@ -94,22 +87,16 @@ main(int argc, char* argv[])
     const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
     RealBox rb(&(amrData.ProbLo()[0]), &(amrData.ProbHi()[0]));
 
-    int ID_VEL_X = -1, ID_VEL_Y = -1, ID_VEL_Z = -1;
-    std::string gradVar_vel_x = "x_velocity";
-    std::string gradVar_vel_y = "y_velocity";
-    std::string gradVar_vel_z = "z_velocity";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == gradVar_vel_x)
-        ID_VEL_X = i;
-      else if (plotVarNames[i] == gradVar_vel_y)
-        ID_VEL_Y = i;
-      else if (plotVarNames[i] == gradVar_vel_z)
-        ID_VEL_Z = i;
-    }
-    if (ID_VEL_X == -1 || ID_VEL_Y == -1 || ID_VEL_Z == -1) {
-      std::cerr
-        << "At least one velocity component was not found in the plt-file!\n";
-    }
+    // Velocity components (aborts if one is missing)
+    const std::string gradVar_vel_x = "x_velocity";
+    const std::string gradVar_vel_y = "y_velocity";
+    const std::string gradVar_vel_z = "z_velocity";
+    const int ID_VEL_X =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_x);
+    const int ID_VEL_Y =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_y);
+    const int ID_VEL_Z =
+      analysis_util::find_var_index(plotVarNames, gradVar_vel_z);
 
     // Auxiliary variables
     nAuxVar = pp.countval("Aux_Variables");
@@ -360,20 +347,22 @@ main(int argc, char* argv[])
     nnames[idQ] = "Q";
     nnames[idQNorm] = "Q_norm";
 
-    std::string outfile(getFileRoot(infile) + "_qCriterion");
+    std::string outfile(analysis_util::get_file_root(infile) + "_qCriterion");
     pp.query("outfile", outfile);
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
-    Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    // Refinement ratios of the input plotfile
+    Vector<IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(state), nnames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(state), nnames, geoms, amrData.Time(),
+      isteps, refRatios);
   }
   amrex::Finalize();
   return 0;
