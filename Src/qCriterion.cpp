@@ -12,15 +12,15 @@
 
 #include <iostream>
 
+#include <AMReX_BCRec.H>
 #include <AMReX_ParmParse.H>
 #include <AMReX_MultiFab.H>
 #include <AMReX_DataServices.H>
 #include <AMReX_MultiFabUtil.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
-#include <AMReX_MLMG.H>
-#include <AMReX_MLPoisson.H>
-#include <AMReX_MLABecLaplacian.H>
+
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -149,10 +149,8 @@ main(int argc, char* argv[])
     const int idQNorm = nCompIn + 3 * AMREX_SPACEDIM + 1 /*Q*/;
     const int nCompOut = nCompIn + 3 * AMREX_SPACEDIM + 2 /*Q and Q_norm*/;
 
-    // Check symmetry/periodicity in given coordinate direction
-    Vector<int> sym_dir(AMREX_SPACEDIM, 0);
-    pp.queryarr("sym_dir", sym_dir, 0, AMREX_SPACEDIM);
-
+    // Check periodicity in given coordinate direction; analysis_util::gradient
+    // reads the symmetry planes (sym_dir) itself
     Vector<int> is_per(AMREX_SPACEDIM, 1);
     pp.queryarr("is_per", is_per, 0, AMREX_SPACEDIM);
     Print() << "Periodicity assumed for this case: ";
@@ -208,107 +206,28 @@ main(int argc, char* argv[])
       state[lev].FillBoundary(0, AMREX_SPACEDIM, geoms[lev].periodicity());
     }
 
-    // Get face-centered gradients from MLMG
-    LPInfo info;
-    info.setAgglomeration(1);
-    info.setConsolidation(1);
-    info.setMetricTerm(false);
-    info.setMaxCoarseningLevel(0);
-    MLPoisson poisson_vel_x({geoms}, {grids}, {dmap}, info);
-    MLPoisson poisson_vel_y({geoms}, {grids}, {dmap}, info);
-    MLPoisson poisson_vel_z({geoms}, {grids}, {dmap}, info);
-    poisson_vel_x.setMaxOrder(4);
-    poisson_vel_y.setMaxOrder(4);
-    poisson_vel_z.setMaxOrder(4);
-    // At a symmetry plane only the velocity component normal to it is odd
-    // (zero on the plane); the tangential components have zero normal gradient
-    MLPoisson* poissons[3] = {&poisson_vel_x, &poisson_vel_y, &poisson_vel_z};
-    for (int comp = 0; comp < 3; ++comp) {
-      std::array<LinOpBCType, AMREX_SPACEDIM> lo_bc;
-      std::array<LinOpBCType, AMREX_SPACEDIM> hi_bc;
-      for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-        if (is_per[idim] == 1) {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Periodic;
-        } else if (sym_dir[idim] == 1 && comp == idim) {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::reflect_odd;
-        } else {
-          lo_bc[idim] = hi_bc[idim] = LinOpBCType::Neumann;
-        }
-      }
-      poissons[comp]->setDomainBC(lo_bc, hi_bc);
-    }
-
-    // Need to apply the operator to ensure CF consistency with composite solve
-    int nGrowGrad = 0; // No need for ghost face on gradient
-    Vector<Array<MultiFab, AMREX_SPACEDIM>> grad_vel_x(Nlev);
-    Vector<Array<MultiFab, AMREX_SPACEDIM>> grad_vel_y(Nlev);
-    Vector<Array<MultiFab, AMREX_SPACEDIM>> grad_vel_z(Nlev);
-    Vector<std::unique_ptr<MultiFab>> phi_vel_x;
-    Vector<std::unique_ptr<MultiFab>> phi_vel_y;
-    Vector<std::unique_ptr<MultiFab>> phi_vel_z;
-    Vector<MultiFab> laps_vel_x;
-    Vector<MultiFab> laps_vel_y;
-    Vector<MultiFab> laps_vel_z;
+    // Cell-centered velocity gradients, stored in state from idGr_vel_x on
+    // (component n * AMREX_SPACEDIM + dir). At a symmetry plane only the
+    // velocity component normal to it is odd (zero on the plane); the
+    // tangential components have zero normal gradient
+    const Vector<IntVect> velParity = {
+      IntVect::TheDimensionVector(0), IntVect::TheDimensionVector(1),
+      IntVect::TheDimensionVector(2)};
+    Vector<MultiFab> gradVel;
+    gradVel.reserve(Nlev);
     for (int lev = 0; lev < Nlev; ++lev) {
-      for (int idim = 0; idim < AMREX_SPACEDIM; idim++) {
-        const auto& ba = grids[lev];
-        grad_vel_x[lev][idim].define(
-          amrex::convert(ba, IntVect::TheDimensionVector(idim)), dmap[lev], 1,
-          nGrowGrad);
-        grad_vel_y[lev][idim].define(
-          amrex::convert(ba, IntVect::TheDimensionVector(idim)), dmap[lev], 1,
-          nGrowGrad);
-        grad_vel_z[lev][idim].define(
-          amrex::convert(ba, IntVect::TheDimensionVector(idim)), dmap[lev], 1,
-          nGrowGrad);
-      }
-      phi_vel_x.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 0, 1));
-      phi_vel_y.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 1, 1));
-      phi_vel_z.push_back(
-        std::make_unique<MultiFab>(state[lev], amrex::make_alias, 2, 1));
-      poisson_vel_x.setLevelBC(lev, phi_vel_x[lev].get());
-      poisson_vel_y.setLevelBC(lev, phi_vel_y[lev].get());
-      poisson_vel_z.setLevelBC(lev, phi_vel_z[lev].get());
-      laps_vel_x.emplace_back(grids[lev], dmap[lev], 1, 1);
-      laps_vel_y.emplace_back(grids[lev], dmap[lev], 1, 1);
-      laps_vel_z.emplace_back(grids[lev], dmap[lev], 1, 1);
+      gradVel.emplace_back(
+        state[lev], amrex::make_alias, idGr_vel_x, 3 * AMREX_SPACEDIM);
     }
-
-    MLMG mlmg_vel_x(poisson_vel_x);
-    MLMG mlmg_vel_y(poisson_vel_y);
-    MLMG mlmg_vel_z(poisson_vel_z);
-    mlmg_vel_x.apply(GetVecOfPtrs(laps_vel_x), GetVecOfPtrs(phi_vel_x));
-    mlmg_vel_y.apply(GetVecOfPtrs(laps_vel_y), GetVecOfPtrs(phi_vel_y));
-    mlmg_vel_z.apply(GetVecOfPtrs(laps_vel_z), GetVecOfPtrs(phi_vel_z));
-    mlmg_vel_x.getFluxes(
-      GetVecOfArrOfPtrs(grad_vel_x), GetVecOfPtrs(phi_vel_x),
-      MLMG::Location::FaceCenter);
-    mlmg_vel_y.getFluxes(
-      GetVecOfArrOfPtrs(grad_vel_y), GetVecOfPtrs(phi_vel_y),
-      MLMG::Location::FaceCenter);
-    mlmg_vel_z.getFluxes(
-      GetVecOfArrOfPtrs(grad_vel_z), GetVecOfPtrs(phi_vel_z),
-      MLMG::Location::FaceCenter);
+    analysis_util::gradient(state, geoms, 0, 3, gradVel, &velParity);
 
     for (int lev = 0; lev < Nlev; ++lev) {
-      // Convert to cell avg gradient
       MultiFab gradAlias_vel_x(
         state[lev], amrex::make_alias, idGr_vel_x, AMREX_SPACEDIM);
       MultiFab gradAlias_vel_y(
         state[lev], amrex::make_alias, idGr_vel_y, AMREX_SPACEDIM);
       MultiFab gradAlias_vel_z(
         state[lev], amrex::make_alias, idGr_vel_z, AMREX_SPACEDIM);
-      average_face_to_cellcenter(
-        gradAlias_vel_x, 0, GetArrOfConstPtrs(grad_vel_x[lev]));
-      average_face_to_cellcenter(
-        gradAlias_vel_y, 0, GetArrOfConstPtrs(grad_vel_y[lev]));
-      average_face_to_cellcenter(
-        gradAlias_vel_z, 0, GetArrOfConstPtrs(grad_vel_z[lev]));
-      gradAlias_vel_x.mult(-1.0);
-      gradAlias_vel_y.mult(-1.0);
-      gradAlias_vel_z.mult(-1.0);
 #ifdef AMREX_USE_OMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
 #endif
