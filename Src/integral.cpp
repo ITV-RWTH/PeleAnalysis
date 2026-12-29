@@ -9,6 +9,13 @@
 
 using namespace amrex;
 
+static std::string
+getFileRoot(const std::string& infile)
+{
+  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
+  return tokens[tokens.size() - 1];
+}
+
 static void
 print_usage(int, char* argv[])
 {
@@ -759,12 +766,9 @@ main(int argc, char* argv[])
     }
 #endif
 
-    // Extract timestep number from string
-    int start = infile.find("plt");
-    std::string timestep = infile.substr(start, 8);
-    Print() << "Timestep = " << timestep << std::endl;
-
-    std::string outfile = timestep + "_integral";
+    // Output files are named after the plotfile (last path component), as
+    // in the other tools
+    std::string outfile = getFileRoot(infile) + "_integral";
     if (integralDimension < AMREX_SPACEDIM) {
       outfile += "_dir" + std::to_string(dir);
     }
@@ -775,6 +779,7 @@ main(int argc, char* argv[])
     if (avg) {
       outfile += "_avg";
     }
+    Print() << "output file root = " << outfile << std::endl;
 
     //-----------------------------------------------------------------
     // IO
