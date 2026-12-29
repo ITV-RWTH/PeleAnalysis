@@ -759,9 +759,11 @@ main(int argc, char* argv[])
     }
 #endif
 
-    // Extract timestep number from string
-    int start = infile.find("plt");
-    std::string timestep = infile.substr(start, 8);
+    // Extract "plt" + timestep number (any number of digits) from string
+    std::size_t start = infile.find("plt");
+    std::size_t end = infile.find_first_not_of("0123456789", start + 3);
+    std::string timestep = infile.substr(
+      start, end == std::string::npos ? std::string::npos : end - start);
     Print() << "Timestep = " << timestep << std::endl;
 
     std::string outfile = timestep + "_integral";
