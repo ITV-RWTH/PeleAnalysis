@@ -507,6 +507,58 @@ Components are ordered as ``(df0/dx, df0/dy, df0/dz, df1/dx, ...)``.
 
 ----
 
+face_gradient
+~~~~~~~~~~~~~
+
+**What it does**
+
+Computes the face-centered gradient of one component with the same solver
+and boundary conditions as ``gradient``, which averages this result to the
+cell centers. Use it when a tool needs the gradient on the faces, e.g. to
+build its own one-sided stencils at walls. The symmetry planes come from the
+ParmParse flag ``sym_dir``; the parity of the field is given by ``odd``.
+
+**Inputs**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Parameter
+     - Description
+   * - ``a_mf``
+     - ``Vector<MultiFab>`` — source data; **must have at least 1 ghost cell**.
+   * - ``geoms``
+     - ``Vector<Geometry>`` — domain geometry per level.
+   * - ``comp``
+     - Component of ``a_mf`` to differentiate.
+   * - ``odd``
+     - ``IntVect`` — ``1`` in a direction if the field flips sign at the
+       symmetry plane of that direction, ``0`` otherwise.
+   * - ``grad_fc``
+     - ``Vector<Array<MultiFab, AMREX_SPACEDIM>>`` — output; resized to the
+       number of levels, ``grad_fc[lev][idim]`` is (re)defined on the faces
+       normal to ``idim`` with 1 component and 1 ghost face.
+
+**Output**
+
+None (fills ``grad_fc``). Only the valid faces are set; the ghost faces are
+left for the caller to fill.
+
+**Example**
+
+::
+
+   // Gradient of the x velocity (component 0) on the faces; it is odd at
+   // symmetry planes normal to x
+   Vector<Array<MultiFab, AMREX_SPACEDIM>> grad_fc;
+   analysis_util::face_gradient(
+     vel, geoms, /*comp=*/0, IntVect::TheDimensionVector(0), grad_fc);
+   // grad_fc[lev][1] holds du/dy on the faces normal to y
+
+
+----
+
 get_file_root
 ~~~~~~~~~~~~~
 

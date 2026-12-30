@@ -34,6 +34,20 @@ integrate(
   const amrex::Vector<amrex::MultiFab>* vfrac_mf = nullptr);
 
 // --- Gradient tools ---
+// Face-centered gradient of component comp of a_mf on all levels (MLMG,
+// consistent across coarse-fine boundaries). odd: 1 in a direction if the
+// field flips sign at the symmetry plane (ParmParse sym_dir) of that
+// direction. grad_fc[lev][idim] is (re)defined on the faces normal to idim
+// with 1 component and 1 ghost face; only the valid faces are set.
+void face_gradient(
+  const amrex::Vector<amrex::MultiFab>&                        a_mf,
+  const amrex::Vector<amrex::Geometry>&                        geoms,
+  int                                                          comp,
+  const amrex::IntVect&                                        odd,
+  amrex::Vector<amrex::Array<amrex::MultiFab, AMREX_SPACEDIM>>& grad_fc);
+
+// Cell-centered gradient of ncomp fields: face_gradient averaged to the cell
+// centers, component n * AMREX_SPACEDIM + dir of grad_mf.
 // odd_dirs (optional, one entry per component): 1 in a direction if that
 // component flips sign at the symmetry plane (sym_dir) of that direction,
 // e.g. {(1,0,0), (0,1,0), (0,0,1)} for the velocity components. When not

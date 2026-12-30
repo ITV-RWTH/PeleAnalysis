@@ -82,7 +82,7 @@ USE_EB        = FALSE
 
 CEXE_sources += $(EBASE).cpp
 
-ifeq ($(EBASE),$(filter $(EBASE), template favreAvgPlotfiles)) # add targets that need utils as space-separated list
+ifeq ($(EBASE),$(filter $(EBASE), template favreAvgPlotfiles qCriterion enstrophy)) # add targets that need utils as space-separated list
    USE_UTILS = TRUE
 endif
 

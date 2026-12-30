@@ -19,8 +19,8 @@
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_Reduce.H>
 #include <AMReX_VisMF.H>
-#include <AMReX_MLMG.H>
-#include <AMReX_MLPoisson.H>
+
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -113,25 +113,12 @@ computeVorticity(
   const int Nlev = static_cast<int>(vort.size());
 
   Vector<MultiFab> vel(Nlev);
-  Vector<MultiFab> laps(Nlev);
-  Vector<Array<MultiFab, AMREX_SPACEDIM>> grad(Nlev);
+  // Face gradients, with the one ghost face the one-sided stencils need
+  Vector<Array<MultiFab, AMREX_SPACEDIM>> grad;
   for (int lev = 0; lev < Nlev; ++lev) {
     vort[lev].setVal(0.0);
     vel[lev].define(grids[lev], dmap[lev], 1, 1);
-    laps[lev].define(grids[lev], dmap[lev], 1, 1);
-    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-      // One ghost face for the one-sided stencils
-      grad[lev][idim].define(
-        amrex::convert(grids[lev], IntVect::TheDimensionVector(idim)),
-        dmap[lev], 1, 1);
-    }
   }
-
-  LPInfo info;
-  info.setAgglomeration(1);
-  info.setConsolidation(1);
-  info.setMetricTerm(false);
-  info.setMaxCoarseningLevel(0);
 
   for (int n = 0; n < AMREX_SPACEDIM; ++n) {
     for (int lev = 0; lev < Nlev; ++lev) {
@@ -142,30 +129,10 @@ computeVorticity(
       vel[lev].FillBoundary(geoms[lev].periodicity());
     }
 
-    // Get face-centered gradients from MLMG
-    MLPoisson poisson({geoms}, {grids}, {dmap}, info);
-    poisson.setMaxOrder(4);
-    std::array<LinOpBCType, AMREX_SPACEDIM> bc;
-    for (int idim = 0; idim < AMREX_SPACEDIM; ++idim) {
-      if (is_per[idim] == 1) {
-        bc[idim] = LinOpBCType::Periodic;
-      } else if (sym_dir[idim] == 1 && idim == n) {
-        // Only the wall-normal velocity is odd across a symmetry plane
-        bc[idim] = LinOpBCType::reflect_odd;
-      } else {
-        bc[idim] = LinOpBCType::Neumann;
-      }
-    }
-    poisson.setDomainBC(bc, bc);
-    for (int lev = 0; lev < Nlev; ++lev) {
-      poisson.setLevelBC(lev, &vel[lev]);
-    }
-
-    // Need to apply the operator to ensure CF consistency with composite solve
-    MLMG mlmg(poisson);
-    mlmg.apply(GetVecOfPtrs(laps), GetVecOfPtrs(vel));
-    mlmg.getFluxes(
-      GetVecOfArrOfPtrs(grad), GetVecOfPtrs(vel), MLMG::Location::FaceCenter);
+    // Face-centered gradients of u_n; only the wall-normal velocity is odd
+    // across a symmetry plane (sym_dir)
+    analysis_util::face_gradient(
+      vel, geoms, 0, IntVect::TheDimensionVector(n), grad);
 
     for (int lev = 0; lev < Nlev; ++lev) {
       const Box& domain = geoms[lev].Domain();
@@ -175,7 +142,6 @@ computeVorticity(
           continue; // does not contribute to the curl
         }
         MultiFab& g = grad[lev][dir];
-        g.mult(-1.0, 0, 1, 0);
         g.setBndry(bogusGrad);
         g.FillBoundary(geoms[lev].periodicity());
 
