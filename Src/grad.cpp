@@ -9,6 +9,7 @@
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
 #include <AMReX_MLMG.H>
+#include <analysis_util.H>
 
 // Non-EB Solver
 #ifndef AMREX_USE_EB
@@ -49,13 +50,6 @@ print_usage(int, char* argv[])
     << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -109,7 +103,7 @@ main(int argc, char* argv[])
     pp.query(
       "n_files", n_files); // Cap on the number of plotfile data files (VisMF)
 
-    std::string outfile(getFileRoot(infile) + "_gt");
+    std::string outfile(analysis_util::get_file_root(infile) + "_gt");
     pp.query("outfile", outfile); // Ability to change pltfile path and name
 
     PlotFileData pf(infile);

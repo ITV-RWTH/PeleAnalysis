@@ -10,6 +10,7 @@
 #include <AMReX_MultiFab.H>
 #include <AMReX_DataServices.H>
 #include <AMReX_WritePlotFile.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -58,13 +59,6 @@ static std::string AND("_");
 static std::string PPM(".ppm");
 static std::string PGM(".pgm");
 static std::string FABF(".fab");
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
 
 Box
 ProjectBox(const Box& srcBox, int dir, int loc)
@@ -243,7 +237,7 @@ main(int argc, char* argv[])
         int r[256], g[256], b[256], t[256];
         LOAD_PALETTE_STR(palfile, r, g, b, t);
 
-        std::string outfile = getFileRoot(plotFileName) + PPM;
+        std::string outfile = analysis_util::get_file_root(plotFileName) + PPM;
         STORE_PPM_STR(outfile, width, height, image.dataPtr(), r, g, b);
       }
     }

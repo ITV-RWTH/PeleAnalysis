@@ -18,6 +18,7 @@
 #include <AMReX_MultiFabUtil.H>
 #include <AMReX_PlotFileUtil.H>
 #include <PelePhysics.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -66,13 +67,6 @@ print_usage(int, char* argv[])
        "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -450,12 +444,10 @@ main(int argc, char* argv[])
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
-    std::string outfile(getFileRoot(plotFileName) + outsuffix);
+    std::string outfile(analysis_util::get_file_root(plotFileName) + outsuffix);
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
@@ -465,8 +457,8 @@ main(int argc, char* argv[])
       refRatios[lev] = IntVect{AMREX_D_DECL(rr, rr, rr)};
     }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;

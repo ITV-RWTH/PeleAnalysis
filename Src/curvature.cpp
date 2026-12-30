@@ -15,6 +15,7 @@
 
 // For min/max
 #include <AMReX_Reduce.H>
+#include <analysis_util.H>
 
 #ifdef AMREX_USE_EB
 #include <AMReX_MLEBABecLap.H>
@@ -46,13 +47,6 @@ print_usage(int, char* argv[])
             << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -99,7 +93,7 @@ main(int argc, char* argv[])
       "n_files", n_files); // Cap on the number of plotfile data files (VisMF)
     std::string plotFileName;
     pp.get("infile", plotFileName);
-    std::string outfile(getFileRoot(plotFileName) + "_K");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_K");
     pp.query("outfile", outfile);
     pp.query("finestLevel", finestLevel);
     pp.query("do_gaussCurv", do_gaussCurv);

@@ -15,6 +15,7 @@
 #include <AMReX_DataServices.H>
 #include <AMReX_MultiFabUtil.H>
 #include <AMReX_PlotFileUtil.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -65,16 +66,6 @@ print_usage(int, char* argv[])
        "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  while (!tokens.empty() && tokens.back().empty()) {
-    tokens.pop_back();
-  }
-  return tokens.empty() ? infile : tokens.back();
 }
 
 int
@@ -324,7 +315,7 @@ main(int argc, char* argv[])
                  "inference data.\n\n";
     }
 
-    std::string outfile = getFileRoot(plotFileName) + "_OE";
+    std::string outfile = analysis_util::get_file_root(plotFileName) + "_OE";
     pp.query("outfile", outfile);
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
@@ -334,8 +325,8 @@ main(int argc, char* argv[])
       refRatios[lev] = IntVect{AMREX_D_DECL(rr, rr, rr)};
     }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;

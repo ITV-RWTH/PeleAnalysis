@@ -15,6 +15,7 @@
 
 #include <mechanism.H>
 #include <PelePhysics.H>
+#include <analysis_util.H>
 
 #ifdef AMREX_USE_EB
 #include <AMReX_MLEBABecLap.H>
@@ -53,13 +54,6 @@ print_usage(int, char* argv[])
     << "examples or refer to the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -912,7 +906,7 @@ main(int argc, char* argv[])
       } // MFIter
     } // lev-loop
 
-    std::string outfile(getFileRoot(plotFileName) + "_sd");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_sd");
     pp.query("outfile", outfile);
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);

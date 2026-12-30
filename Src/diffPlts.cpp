@@ -10,6 +10,7 @@
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
 #include <AMReX_Utility.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -200,15 +201,17 @@ main(int argc, char* argv[])
 
   // write pltfile
   // Cap the number of plotfile data files via the n_files option (AMReX)
-  int n_files = amrex::VisMF::GetNOutFiles();
-  pp.query("n_files", n_files);
-  amrex::VisMF::SetNOutFiles(n_files);
+  analysis_util::set_plot_nfiles();
 
   Vector<int> isteps(Nlev, 0);
-  Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+  // Refinement ratios of the first input plotfile
+  Vector<IntVect> refRatios(Nlev - 1);
+  for (int lev = 0; lev < Nlev - 1; ++lev) {
+    refRatios[lev] = IntVect(amrData0.RefRatio()[lev]);
+  }
   amrex::WriteMultiLevelPlotfile(
-    outfile, Nlev, GetVecOfConstPtrs(fileData1), names, geoms, 0.0, isteps,
-    refRatios);
+    outfile, Nlev, GetVecOfConstPtrs(fileData1), names, geoms, amrData0.Time(),
+    isteps, refRatios);
 
   amrex::Finalize();
   return 0;

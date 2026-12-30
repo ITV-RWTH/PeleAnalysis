@@ -14,6 +14,7 @@
 #include <AMReX_DataServices.H>
 #include <AMReX_PlotFileUtil.H>
 #include <AMReX_VisMF.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -289,9 +290,7 @@ main(int argc, char* argv[])
     Print() << "*** writing plotfile " << std::endl;
   }
   // Cap the number of plotfile data files via the n_files option (AMReX)
-  int n_files = amrex::VisMF::GetNOutFiles();
-  pp.query("n_files", n_files);
-  amrex::VisMF::SetNOutFiles(n_files);
+  analysis_util::set_plot_nfiles();
 
   int levelSteps;
   WriteSingleLevelPlotfile(outfile, *mf, names, geoms, time, levelSteps);

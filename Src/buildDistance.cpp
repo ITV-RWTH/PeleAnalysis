@@ -48,13 +48,6 @@ parseTitle(std::istream& is)
   return line;
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {

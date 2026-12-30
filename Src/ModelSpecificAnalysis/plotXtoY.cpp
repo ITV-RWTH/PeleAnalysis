@@ -20,6 +20,7 @@
 #include <AMReX_GpuLaunch.H>
 
 #include <PelePhysics.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -38,13 +39,6 @@ print_usage(int, char* argv[])
             << "the documentation.\n";
 
   std::exit(1);
-}
-
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
 }
 
 int
@@ -88,8 +82,6 @@ main(int argc, char* argv[])
       pp.get("Aux_Variables", auxVar[ivar], ivar);
     }
 
-    int idXin = -1;
-    int idTin = -1;
     Vector<std::string> spec_names;
     pele::physics::eos::speciesNames<pele::physics::PhysicsType::eos_type>(
       spec_names);
@@ -97,14 +89,10 @@ main(int argc, char* argv[])
     const Vector<std::string>& plotVarNames = amrData.PlotVarNames();
     const std::string spName = "X(" + spec_names[0] + ")";
     const std::string TName = "Temp";
-    for (int i = 0; i < plotVarNames.size(); ++i) {
-      if (plotVarNames[i] == spName)
-        idXin = i;
-      if (plotVarNames[i] == TName)
-        idTin = i;
+    // Required variables must be in the plotfile (aborts otherwise)
+    for (const auto& name : {spName, TName}) {
+      analysis_util::find_var_index(plotVarNames, name);
     }
-    if (idXin < 0 || idTin < 0)
-      Print() << "Cannot find required data in pltfile" << std::endl;
 
     const int idYout = 0;
     const int idTout = NUM_SPECIES;
@@ -193,19 +181,21 @@ main(int argc, char* argv[])
       Print() << "Derive finished for level " << lev << std::endl;
     }
 
-    std::string outfile(getFileRoot(plotFileName) + "_Y");
+    std::string outfile(analysis_util::get_file_root(plotFileName) + "_Y");
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfile << std::endl;
     Vector<int> isteps(Nlev, 0);
-    Vector<IntVect> refRatios(Nlev - 1, {AMREX_D_DECL(2, 2, 2)});
+    // Refinement ratios of the input plotfile
+    Vector<IntVect> refRatios(Nlev - 1);
+    for (int lev = 0; lev < Nlev - 1; ++lev) {
+      refRatios[lev] = IntVect(amrData.RefRatio()[lev]);
+    }
     amrex::WriteMultiLevelPlotfile(
-      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0, isteps,
-      refRatios);
+      outfile, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;

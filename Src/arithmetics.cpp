@@ -9,6 +9,7 @@
 #include <AMReX_VisMF.H>
 #include <AMReX_Reduce.H>
 #include <AMReX_ParallelDescriptor.H>
+#include <analysis_util.H>
 
 using namespace amrex;
 
@@ -45,13 +46,6 @@ print_usage(int, char* argv[])
   std::exit(1);
 }
 
-std::string
-getFileRoot(const std::string& infile)
-{
-  std::vector<std::string> tokens = Tokenize(infile, std::string("/"));
-  return tokens[tokens.size() - 1];
-}
-
 int
 main(int argc, char* argv[])
 {
@@ -80,7 +74,8 @@ main(int argc, char* argv[])
         oper == "divide",
       "operator must be one of: add, subtract, multiply, divide");
 
-    std::string outfileName(getFileRoot(infileName) + "_" + oper);
+    std::string outfileName(
+      analysis_util::get_file_root(infileName) + "_" + oper);
     pp.query("outfile", outfileName);
 
     int checkDivByZero = 1;
@@ -195,9 +190,7 @@ main(int argc, char* argv[])
     }
 
     // Cap the number of plotfile data files via the n_files option (AMReX)
-    int n_files = amrex::VisMF::GetNOutFiles();
-    pp.query("n_files", n_files);
-    amrex::VisMF::SetNOutFiles(n_files);
+    analysis_util::set_plot_nfiles();
 
     Print() << "Writing new data to " << outfileName << std::endl;
     Vector<int> isteps(Nlev, 0);
@@ -207,8 +200,8 @@ main(int argc, char* argv[])
       refRatios[lev] = IntVect(AMREX_D_DECL(r, r, r));
     }
     amrex::WriteMultiLevelPlotfile(
-      outfileName, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms, 0.0,
-      isteps, refRatios);
+      outfileName, Nlev, GetVecOfConstPtrs(outdata), outNames, geoms,
+      amrData.Time(), isteps, refRatios);
   }
   Finalize();
   return 0;
